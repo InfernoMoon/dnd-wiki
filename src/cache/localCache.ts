@@ -178,6 +178,18 @@ export async function setPersistedRender(
 	await saveCache();
 }
 
+/** Count persisted rendered entries for a content type and source. */
+export async function countPersistedRenders(
+	contentType: string,
+	urlKey: string,
+	entryIds: string[],
+): Promise<number> {
+	await ensureCacheLoaded();
+	const sourceCache = loadedCache?.renders[contentType]?.[urlKey];
+	if (!sourceCache) return 0;
+	return Array.from(new Set(entryIds)).filter(entryId => Boolean(sourceCache[entryId])).length;
+}
+
 /** Get persisted IDs for a content type and source. */
 export async function getPersistedIds(
 	contentType: string,
@@ -199,6 +211,16 @@ export async function setPersistedIds(
 	const contentCache = loadedCache.ids[contentType] ?? {};
 	contentCache[urlKey] = Array.from(new Set(ids));
 	loadedCache.ids[contentType] = contentCache;
+	await saveCache();
+}
+
+/** Remove all persisted IDs and renders for one content type and source. */
+export async function clearPersistedContent(contentType: string, urlKey: string): Promise<void> {
+	await ensureCacheLoaded();
+	if (!loadedCache) return;
+
+	delete loadedCache.ids[contentType]?.[urlKey];
+	delete loadedCache.renders[contentType]?.[urlKey];
 	await saveCache();
 }
 

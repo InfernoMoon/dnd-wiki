@@ -9,7 +9,7 @@ export interface DownloadResult {
 	failed: number;
 }
 
-export type DownloadTaskStatus = 'queued' | 'running' | 'completed' | 'failed';
+export type DownloadTaskStatus = 'idle' | 'queued' | 'running' | 'completed' | 'failed';
 
 export interface DownloadTaskUpdate {
 	id: string;

@@ -21,6 +21,11 @@ import {
 export const lineageIdCache = new IdCache();
 const lineageRenderCache = new RenderCache<CachedRender>();
 
+export function clearLineageMemoryCache(urlKey: string): void {
+	lineageIdCache.clear(urlKey);
+	lineageRenderCache.clear(urlKey);
+}
+
 function cleanLineageTitle(title: string): string {
 	return title.replace(/^Lineage:\s*/i, '');
 }

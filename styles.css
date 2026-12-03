@@ -78,15 +78,49 @@
 }
 
 .dnd-wiki-cache-progress {
+	position: relative;
 	display: block;
+	height: 0.75em;
 	margin: 0.75em 0;
 	width: 100%;
+	overflow: hidden;
+	border-radius: 999px;
+	background-color: var(--background-modifier-border);
+}
+
+.dnd-wiki-cache-progress-fill {
+	height: 100%;
+	width: var(--dnd-wiki-progress-width, 0%);
+	border-radius: inherit;
+	background-color: var(--text-normal);
+	transition: width 160ms ease;
+}
+
+.dnd-wiki-cache-progress-active .dnd-wiki-cache-progress-fill {
+	background-color: var(--interactive-accent);
+}
+
+.dnd-wiki-cache-progress-complete .dnd-wiki-cache-progress-fill {
+	background-color: var(--text-normal);
+}
+
+.dnd-wiki-cache-progress-indeterminate .dnd-wiki-cache-progress-fill {
+	width: 35%;
+	animation: dnd-wiki-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes dnd-wiki-progress-indeterminate {
+	from { transform: translateX(-120%); }
+	to { transform: translateX(320%); }
 }
 
 .dnd-wiki-cache-download-status {
 	min-height: 1.5em;
 	margin-bottom: 0.5em;
+	flex: 0 0 11ch;
+	width: 11ch;
 	white-space: nowrap;
+	text-align: center;
 }
 
 .dnd-wiki-cache-source-download {

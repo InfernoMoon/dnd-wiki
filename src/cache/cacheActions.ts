@@ -1,11 +1,13 @@
 import { Notice } from 'obsidian';
 import { clearLocalCache } from './localCache';
 import {
+	getFeatDownloadProgress,
 	downloadFeatsForSource,
 	type FeatDownloadProgress,
 	type FeatDownloadResult,
 } from '../dnd/feats/featCache';
 import {
+	getLineageDownloadProgress,
 	downloadLineagesForSource,
 	type LineageDownloadProgress,
 	type LineageDownloadResult,
@@ -20,6 +22,14 @@ export function downloadFeats(
 	return downloadFeatsForSource(urlKey, baseUrl, onProgress);
 }
 
+/** Read persisted feat progress for one source without downloading content. */
+export function getFeatProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<FeatDownloadProgress> {
+	return getFeatDownloadProgress(urlKey, baseUrl);
+}
+
 /** Download lineages for one configured source and report progress. */
 export function downloadLineages(
 	urlKey: string,
@@ -27,6 +37,14 @@ export function downloadLineages(
 	onProgress?: (progress: LineageDownloadProgress) => void,
 ): Promise<LineageDownloadResult> {
 	return downloadLineagesForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Read persisted lineage progress for one source without downloading content. */
+export function getLineageProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<LineageDownloadProgress> {
+	return getLineageDownloadProgress(urlKey, baseUrl);
 }
 
 /** Clear the local cache and report the result to the user. */

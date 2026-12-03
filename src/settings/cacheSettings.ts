@@ -1,39 +1,113 @@
 import { Setting, type ButtonComponent } from 'obsidian';
-import { clearCache, downloadFeats, downloadLineages } from '../cache/cacheActions';
+import {
+	clearCache,
+	downloadFeats,
+	downloadLineages,
+	getFeatProgress,
+	getLineageProgress,
+} from '../cache/cacheActions';
 import {
 	getLocalCacheEnabled,
 	peekBaseUrls,
 	setLocalCacheEnabled,
 } from './settingsService';
-import { downloadQueue, type DownloadTask, type DownloadTaskUpdate } from '../cache/downloadQueue';
+import {
+	downloadQueue,
+	type DownloadProgress,
+	type DownloadTask,
+	type DownloadTaskUpdate,
+} from '../cache/downloadQueue';
 
-function updateFeatDownloadDisplay(
-	progress: HTMLProgressElement,
+interface ProgressBar {
+	container: HTMLElement;
+	fill: HTMLElement;
+	show: () => void;
+	hide: () => void;
+	setActive: (active: boolean) => void;
+	setComplete: (complete: boolean) => void;
+	setIndeterminate: () => void;
+	setValue: (completed: number, total: number) => void;
+}
+
+function createProgressBar(parent: HTMLElement): ProgressBar {
+	const container = parent.createDiv('dnd-wiki-cache-progress');
+	const fill = container.createDiv('dnd-wiki-cache-progress-fill');
+	container.setAttribute('role', 'progressbar');
+	container.hidden = true;
+
+	return {
+		container,
+		fill,
+		show: () => { container.hidden = false; },
+		hide: () => { container.hidden = true; },
+		setActive: (active) => {
+			if (active) container.addClass('dnd-wiki-cache-progress-active');
+			else container.removeClass('dnd-wiki-cache-progress-active');
+		},
+		setComplete: (complete) => {
+			if (complete) container.addClass('dnd-wiki-cache-progress-complete');
+			else container.removeClass('dnd-wiki-cache-progress-complete');
+		},
+		setIndeterminate: () => {
+			container.addClass('dnd-wiki-cache-progress-indeterminate');
+			container.removeAttribute('aria-valuemax');
+			container.removeAttribute('aria-valuenow');
+		},
+		setValue: (completed, total) => {
+			const percentage = total > 0 ? Math.min(100, Math.max(0, (completed / total) * 100)) : 0;
+			container.removeClass('dnd-wiki-cache-progress-indeterminate');
+			container.setAttribute('aria-valuemax', String(total));
+			container.setAttribute('aria-valuenow', String(completed));
+			fill.setCssProps({ '--dnd-wiki-progress-width': `${percentage}%` });
+		},
+	};
+}
+
+function updateDownloadDisplay(
+	progress: ProgressBar,
 	status: HTMLElement,
 	button: ButtonComponent | undefined,
 	update: DownloadTaskUpdate,
 ): void {
+	if (update.status === 'idle') {
+		button?.setDisabled(false);
+		progress.setActive(false);
+		if (update.progress.total > 0) {
+			progress.setComplete(update.progress.completed >= update.progress.total);
+			progress.show();
+			status.hidden = false;
+			progress.setValue(update.progress.completed, update.progress.total);
+			status.setText(`${update.progress.completed - update.progress.failed} / ${update.progress.total}`);
+		} else {
+			progress.setComplete(false);
+			progress.hide();
+			status.hidden = true;
+		}
+		return;
+	}
+
 	if (update.status === 'queued') {
 		button?.setDisabled(true);
-		progress.hidden = false;
+		progress.setActive(true);
+		progress.setComplete(false);
+		progress.show();
 		status.hidden = false;
-		progress.removeAttribute('max');
-		progress.removeAttribute('value');
+		progress.setIndeterminate();
 		status.setText(`${update.progress.completed - update.progress.failed} / ${update.progress.total}`);
 		return;
 	}
 
 	if (update.status === 'running') {
 		button?.setDisabled(true);
-		progress.hidden = false;
+		progress.setActive(true);
+		progress.setComplete(false);
+		progress.show();
 		status.hidden = false;
 		const { completed, total, failed } = update.progress;
 		if (total > 0) {
-			progress.max = total;
-			progress.value = completed;
+			progress.setValue(completed, total);
 		} else {
-			progress.removeAttribute('max');
-			progress.removeAttribute('value');
+			progress.setIndeterminate();
 		}
 		status.setText(`${completed - failed} / ${total}`);
 		return;
@@ -41,19 +115,21 @@ function updateFeatDownloadDisplay(
 
 	if (update.status === 'completed' && update.result) {
 		button?.setDisabled(false);
-		progress.hidden = false;
+		progress.setActive(false);
+		progress.setComplete(update.result.failed === 0 && update.result.total > 0);
+		progress.show();
 		status.hidden = false;
-		progress.max = Math.max(update.result.total, 1);
-		progress.value = update.result.total;
+		progress.setValue(update.result.total, update.result.total);
 		status.setText(`${update.result.total - update.result.failed} / ${update.result.total}`);
 		return;
 	}
 
-	progress.hidden = false;
+	progress.setActive(false);
+	progress.setComplete(false);
+	progress.show();
 	status.hidden = false;
 	button?.setDisabled(false);
-	progress.removeAttribute('max');
-	progress.removeAttribute('value');
+	progress.setIndeterminate();
 	status.setText(`${update.progress.completed - update.progress.failed} / ${update.progress.total}`);
 }
 
@@ -63,14 +139,13 @@ export function renderDownloadSetting(
 	taskId: string,
 	label: string,
 	run: DownloadTask['run'],
+	getInitialProgress: () => Promise<DownloadProgress>,
 ): void {
-	const progress = setting.controlEl.createEl('progress', {
-		cls: 'dnd-wiki-cache-progress',
-	});
+	const progress = createProgressBar(setting.controlEl);
 	const status = setting.controlEl.createDiv('dnd-wiki-cache-download-status');
-	progress.hidden = true;
 	status.hidden = true;
 	let button: ButtonComponent | undefined;
+	let hasQueueState = false;
 
 	setting.addButton((buttonComponent) => {
 		button = buttonComponent;
@@ -85,8 +160,24 @@ export function renderDownloadSetting(
 	});
 
 	downloadQueue.subscribe((update) => {
-		if (update.id === taskId) updateFeatDownloadDisplay(progress, status, button, update);
+		if (update.id !== taskId) return;
+		hasQueueState = true;
+		updateDownloadDisplay(progress, status, button, update);
 	});
+
+	void getInitialProgress()
+		.then((initialProgress) => {
+			if (hasQueueState) return;
+			updateDownloadDisplay(progress, status, button, {
+				id: taskId,
+				label,
+				status: 'idle',
+				progress: initialProgress,
+			});
+		})
+		.catch((error: unknown) => {
+			console.warn(`DnD Wiki: Failed to read cached ${label.toLowerCase()} progress`, error);
+		});
 }
 
 export function renderFeatDownloadSetting(setting: Setting, urlKey: string, baseUrl: string): void {
@@ -95,6 +186,7 @@ export function renderFeatDownloadSetting(setting: Setting, urlKey: string, base
 		`feats:${urlKey}`,
 		`Feats (${urlKey})`,
 		onProgress => downloadFeats(urlKey, baseUrl, onProgress),
+		() => getFeatProgress(urlKey, baseUrl),
 	);
 }
 
@@ -104,6 +196,7 @@ export function renderLineageDownloadSetting(setting: Setting, urlKey: string, b
 		`lineages:${urlKey}`,
 		`Lineages (${urlKey})`,
 		onProgress => downloadLineages(urlKey, baseUrl, onProgress),
+		() => getLineageProgress(urlKey, baseUrl),
 	);
 }
 
@@ -118,8 +211,10 @@ async function renderConfiguredSourceDownloadSettings(
 	const parent = setting.settingEl.parentElement;
 	if (!parent) return;
 	setting.setHeading();
+	const insertionPoint = setting.settingEl.nextSibling;
 	for (const [urlKey, baseUrl] of entries) {
 		const sourceSetting = new Setting(parent).setName(urlKey);
+		parent.insertBefore(sourceSetting.settingEl, insertionPoint);
 		sourceSetting.settingEl.addClass('dnd-wiki-cache-source-download');
 		renderSource(sourceSetting, urlKey, baseUrl);
 	}

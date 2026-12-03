@@ -19,6 +19,10 @@ export class IdCache {
 		const entries = this.getEntriesForKey(urlKey);
 		for (const id of ids) entries.add(id);
 	}
+
+	clear(urlKey: string): void {
+		this.entries.delete(urlKey);
+	}
 }
 
 /** In-memory cache for IDs grouped by a URL and a second scope. */

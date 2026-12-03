@@ -1,12 +1,19 @@
 import type { CachedRender } from '../../cache/renderCache';
 import {
+	clearPersistedContent,
+	countPersistedRenders,
 	getPersistedIds,
 	getPersistedRender,
 	setPersistedIds,
 	setPersistedRender,
 } from '../../cache/localCache';
 import { getLocalCacheEnabled } from '../../settings/settingsService';
-import { ensureLineageCached, lineageIdCache, preloadAllLineageIds } from './lineageService';
+import {
+	clearLineageMemoryCache,
+	ensureLineageCached,
+	lineageIdCache,
+	preloadAllLineageIds,
+} from './lineageService';
 
 /** Get a persisted lineage render for a source. */
 export async function getPersistedLineage(
@@ -38,6 +45,20 @@ export async function setPersistedLineageIds(
 	return setPersistedIds('lineage', urlKey, lineageIds);
 }
 
+/** Return the current persisted lineage count for one source without downloading content. */
+export async function getLineageDownloadProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<LineageDownloadProgress> {
+	await preloadAllLineageIds(urlKey, baseUrl);
+	const lineageIds = await getPersistedLineageIds(urlKey);
+	return {
+		completed: await countPersistedRenders('lineage', urlKey, lineageIds),
+		total: lineageIds.length,
+		failed: 0,
+	};
+}
+
 export interface LineageDownloadResult {
 	total: number;
 	failed: number;
@@ -62,8 +83,11 @@ export async function downloadLineagesForSource(
 	const normalizedBaseUrl = baseUrl.trim();
 	if (!normalizedBaseUrl) return { total: 0, failed: 0 };
 
+	await clearPersistedContent('lineage', urlKey);
+	clearLineageMemoryCache(urlKey);
 	await preloadAllLineageIds(urlKey, normalizedBaseUrl);
-	const lineageIds = lineageIdCache.get(urlKey);
+	const persistedLineageIds = await getPersistedLineageIds(urlKey);
+	const lineageIds = persistedLineageIds.length ? persistedLineageIds : lineageIdCache.get(urlKey);
 	const total = lineageIds.length;
 	let failed = 0;
 	onProgress?.({ completed: 0, total, failed });

@@ -21,6 +21,11 @@ import {
 export const featIdCache = new IdCache();
 const featRenderCache = new RenderCache<CachedRender>();
 
+export function clearFeatMemoryCache(urlKey: string): void {
+	featIdCache.clear(urlKey);
+	featRenderCache.clear(urlKey);
+}
+
 export async function ensureFeatCached(
 	featName: string,
 	urlKey: string,

@@ -23,4 +23,8 @@ export class RenderCache<T extends CachedRender = CachedRender> {
 	set(urlKey: string, id: string, value: T): void {
 		this.getEntriesForKey(urlKey).set(id, value);
 	}
+
+	clear(urlKey: string): void {
+		this.entries.delete(urlKey);
+	}
 }

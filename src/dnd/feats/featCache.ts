@@ -1,12 +1,19 @@
 import { getLocalCacheEnabled } from '../../settings/settingsService';
 import type { CachedRender } from '../../cache/renderCache';
 import {
+	countPersistedRenders,
+	clearPersistedContent,
 	getPersistedIds,
 	getPersistedRender,
 	setPersistedIds,
 	setPersistedRender,
 } from '../../cache/localCache';
-import { ensureFeatCached, featIdCache, preloadAllFeatIds } from './featService';
+import {
+	clearFeatMemoryCache,
+	ensureFeatCached,
+	featIdCache,
+	preloadAllFeatIds,
+} from './featService';
 
 /** Get a persisted feat render for a source. */
 export async function getPersistedFeat(
@@ -38,6 +45,17 @@ export async function setPersistedFeatIds(
 	return setPersistedIds('feat', urlKey, featIds);
 }
 
+/** Return the current persisted feat count for one source without downloading content. */
+export async function getFeatDownloadProgress(urlKey: string, baseUrl: string): Promise<FeatDownloadProgress> {
+	await preloadAllFeatIds(urlKey, baseUrl);
+	const featIds = await getPersistedFeatIds(urlKey);
+	return {
+		completed: await countPersistedRenders('feat', urlKey, featIds),
+		total: featIds.length,
+		failed: 0,
+	};
+}
+
 export interface FeatDownloadResult {
 	total: number;
 	failed: number;
@@ -62,8 +80,11 @@ export async function downloadFeatsForSource(
 	const normalizedBaseUrl = baseUrl.trim();
 	if (!normalizedBaseUrl) return { total: 0, failed: 0 };
 
+	await clearPersistedContent('feat', urlKey);
+	clearFeatMemoryCache(urlKey);
 	await preloadAllFeatIds(urlKey, normalizedBaseUrl);
-	const featIds = featIdCache.get(urlKey);
+	const persistedFeatIds = await getPersistedFeatIds(urlKey);
+	const featIds = persistedFeatIds.length ? persistedFeatIds : featIdCache.get(urlKey);
 	const total = featIds.length;
 	let failed = 0;
 	onProgress?.({ completed: 0, total, failed });

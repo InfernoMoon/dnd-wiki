@@ -17,7 +17,6 @@ import {
 	getItemIndex,
 } from './itemService';
 import type { ItemIndexEntry } from './itemService';
-import { itemIdCache } from './itemService';
 
 export interface CachedItemMetadata {
 	name: string;

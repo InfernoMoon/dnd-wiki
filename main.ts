@@ -45,6 +45,7 @@ import { ensureHomebrewPropertyTypes, updateHomebrewFiles } from './src/homebrew
 import { registerHomebrewFileCommand } from './src/homebrew/homebrewCommand';
 import { applyHomebrewSuggestionValues, getHomebrewSettings } from './src/homebrew/homebrewSettings';
 import { configureHomebrewService } from './src/homebrew/homebrewService';
+import { clearCache } from './src/cache/cacheActions';
 
 
 export default class DndWiki extends Plugin {
@@ -52,6 +53,11 @@ export default class DndWiki extends Plugin {
 		configurePluginRef(this);
 		configureLocalCache(this);
 		configureHomebrewService(this.app);
+		this.addCommand({
+			id: 'clear-local-cache',
+			name: 'Clear local cache',
+			callback: clearCache,
+		});
 		registerHomebrewFileCommand(this.app, (command) => this.addCommand(command));
 		void ensureHomebrewPropertyTypes(this.app.vault).catch((error: unknown) => {
 			console.warn('DnD Wiki: Failed to ensure homebrew property types', error);

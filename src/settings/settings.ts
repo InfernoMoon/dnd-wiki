@@ -11,7 +11,12 @@ import { ensureHomebrewFolderPath } from '../homebrew/homebrew';
 import { updateHomebrewFiles } from '../homebrew/homebrew';
 import { createHomebrewTemplateFolders } from '../homebrew/homebrewTemplates';
 import { openHomebrewFileModal } from '../homebrew/homebrewCommand';
-import { clearCache, downloadAll } from '../cache/cacheActions';
+import { clearCache } from '../cache/cacheActions';
+import {
+  displayCacheSettings,
+  renderConfiguredFeatDownloadSettings,
+  renderConfiguredLineageDownloadSettings,
+} from './cacheSettings';
 
 interface DeclarativeSettingDefinition {
   name?: string;
@@ -277,15 +282,27 @@ export class DndCardsSettingTab extends PluginSettingTab {
         },
       },
       {
-        name: 'Download all content',
-        desc: 'Download all supported content so it is available offline. This may take some time.',
-        render: (setting) => {
-          setting.addButton((button) => {
-            button.setButtonText('Download all').onClick(() => {
-              downloadAll();
-            });
-          });
-        },
+        type: 'page',
+        name: 'Download content',
+        desc: 'Download supported content so it is available offline.',
+        items: [
+          {
+            name: 'Feats',
+            render: (setting) => {
+              void renderConfiguredFeatDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render feat download options', error);
+              });
+            },
+          },
+          {
+            name: 'Lineages',
+            render: (setting) => {
+              void renderConfiguredLineageDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render lineage download options', error);
+              });
+            },
+          },
+        ],
       },
     ];
 
@@ -308,52 +325,10 @@ export class DndCardsSettingTab extends PluginSettingTab {
 
   private async displaySettings(containerEl: HTMLElement): Promise<void> {
     const cacheContainer = containerEl.createDiv('dnd-wiki-cache-settings');
-    await this.displayCacheSettings(cacheContainer);
+    await displayCacheSettings(cacheContainer);
 
     const homebrewContainer = containerEl.createDiv('dnd-wiki-homebrew-settings');
     await this.displayHomebrewSettings(homebrewContainer);
-  }
-
-  private async displayCacheSettings(containerEl: HTMLElement): Promise<void> {
-    containerEl.empty();
-    const enabled = await getLocalCacheEnabled();
-
-    new Setting(containerEl)
-      .setName('Cache')
-      .setHeading();
-
-    new Setting(containerEl)
-      .setName('Enable local cache')
-      .setDesc('Save downloaded content locally so it can be used offline.')
-      .addToggle((toggle) => {
-        toggle.setValue(enabled).onChange((value) => {
-          void setLocalCacheEnabled(value)
-            .then(() => this.displayCacheSettings(containerEl))
-            .catch((error: unknown) => {
-              console.warn('DnD Wiki: Failed to save local-cache setting', error);
-            });
-        });
-      });
-
-    if (!enabled) return;
-
-    new Setting(containerEl)
-      .setName('Clear cached content')
-      .setDesc('Remove all downloaded content from the local cache.')
-      .addButton((button) => {
-        button.setButtonText('Clear all').onClick(() => {
-          clearCache();
-        });
-      });
-
-    new Setting(containerEl)
-      .setName('Download all content')
-      .setDesc('Download all supported content so it is available offline. This may take some time.')
-      .addButton((button) => {
-        button.setButtonText('Download all').onClick(() => {
-          downloadAll();
-        });
-      });
   }
 
   private displaySourceUrlSettings(containerEl: HTMLElement): void {

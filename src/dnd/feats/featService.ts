@@ -41,7 +41,7 @@ export async function ensureFeatCached(
 	const localCacheEnabled = await getLocalCacheEnabled();
 	if (localCacheEnabled) {
 		for (const featId of featIds) {
-			const existing = await getPersistedFeat(urlKey, baseUrl, featId);
+			const existing = await getPersistedFeat(urlKey, featId);
 			if (existing) {
 				for (const cachedFeatId of featIds) featRenderCache.set(urlKey, cachedFeatId, existing);
 				return existing;
@@ -58,7 +58,7 @@ export async function ensureFeatCached(
 	for (const featId of featIds) featRenderCache.set(urlKey, featId, cached);
 	if (localCacheEnabled) {
 		try {
-			await setPersistedFeat(urlKey, baseUrl, featIds, cached);
+			await setPersistedFeat(urlKey, featIds, cached);
 		} catch (error: unknown) {
 			console.warn('DnD Wiki: Failed to save feat to the local cache', error);
 		}
@@ -71,7 +71,7 @@ export async function preloadAllFeatIds(urlKey: string, baseUrl: string): Promis
 	const localCacheEnabled = await getLocalCacheEnabled();
 	if (localCacheEnabled) {
 		try {
-			const cachedFeatIds = await getPersistedFeatIds(urlKey, baseUrl);
+			const cachedFeatIds = await getPersistedFeatIds(urlKey);
 			if (cachedFeatIds.length) {
 				featIdCache.addMany(urlKey, cachedFeatIds);
 				return;
@@ -99,7 +99,7 @@ export async function preloadAllFeatIds(urlKey: string, baseUrl: string): Promis
 		featIdCache.addMany(urlKey, featIds);
 		if (localCacheEnabled) {
 			try {
-				await setPersistedFeatIds(urlKey, baseUrl, Array.from(featIds));
+				await setPersistedFeatIds(urlKey, Array.from(featIds));
 			} catch (error: unknown) {
 				console.warn('DnD Wiki: Failed to save feat IDs to the local cache', error);
 			}

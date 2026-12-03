@@ -1,8 +1,15 @@
 import { IdCache } from '../../cache/idCache';
 import { RenderCache } from '../../cache/renderCache';
 import type { CachedRender } from '../../cache/renderCache';
+import {
+	getPersistedLineage,
+	getPersistedLineageIds,
+	setPersistedLineage,
+	setPersistedLineageIds,
+} from './lineageCache';
 import { fetchPageContentWithSlugFallbacks, is2024Source } from '../../utils/wikiPageFetcher';
 import { nameToSlugs } from '../../utils/text';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
 import { loadFromLinks, loadFromTable, LoaderConfig } from '../../utils/wikiIndexLoader';
 import {
 	getCachedHomebrewLineageIds,
@@ -35,6 +42,15 @@ export async function ensureLineageCached(
 		const existing = lineageRenderCache.get(urlKey, lineageId);
 		if (existing) return existing;
 	}
+	if (await getLocalCacheEnabled()) {
+		for (const lineageId of lineageIds) {
+			const existing = await getPersistedLineage(urlKey, lineageId);
+			if (existing) {
+				for (const cachedLineageId of lineageIds) lineageRenderCache.set(urlKey, cachedLineageId, existing);
+				return existing;
+			}
+		}
+	}
 	const lineagePageType = is2024Source(baseUrl) ? 'species' : 'lineage';
 	const fetched = await fetchPageContentWithSlugFallbacks(baseUrl, lineagePageType, lineageName);
 	if (!fetched.ok) return null;
@@ -44,11 +60,30 @@ export async function ensureLineageCached(
 		html: fetched.contentHtml,
 	};
 	for (const lineageId of lineageIds) lineageRenderCache.set(urlKey, lineageId, cached);
+	if (await getLocalCacheEnabled()) {
+		try {
+			await setPersistedLineage(urlKey, lineageIds, cached);
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to save lineage to the local cache', error);
+		}
+	}
 	return cached;
 }
 
 export async function preloadAllLineageIds(urlKey: string, baseUrl: string): Promise<void> {
 	lineageIdCache.addMany(urlKey, getCachedHomebrewLineageIds());
+	const localCacheEnabled = await getLocalCacheEnabled();
+	if (localCacheEnabled) {
+		try {
+			const cachedLineageIds = await getPersistedLineageIds(urlKey);
+			if (cachedLineageIds.length) {
+				lineageIdCache.addMany(urlKey, cachedLineageIds);
+				return;
+			}
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to load lineage IDs from the local cache', error);
+		}
+	}
 	const is2024 = is2024Source(baseUrl);
 
 	if (is2024) {
@@ -62,8 +97,15 @@ export async function preloadAllLineageIds(urlKey: string, baseUrl: string): Pro
 			loadFromTable({ ...tableConfig, indexPath: '/lineage' }),
 			loadFromTable({ ...tableConfig, indexPath: '/species:all' }),
 		]);
-		lineageIdCache.addMany(urlKey, lineageIds);
-		lineageIdCache.addMany(urlKey, speciesIds);
+		const allLineageIds = new Set([...lineageIds, ...speciesIds]);
+		lineageIdCache.addMany(urlKey, allLineageIds);
+		if (localCacheEnabled) {
+			try {
+				await setPersistedLineageIds(urlKey, Array.from(allLineageIds));
+			} catch (error: unknown) {
+				console.warn('DnD Wiki: Failed to save lineage IDs to the local cache', error);
+			}
+		}
 		return;
 	}
 
@@ -76,4 +118,11 @@ export async function preloadAllLineageIds(urlKey: string, baseUrl: string): Pro
 	};
 	const lineageIds = await loadFromLinks(config);
 	lineageIdCache.addMany(urlKey, lineageIds);
+	if (localCacheEnabled) {
+		try {
+			await setPersistedLineageIds(urlKey, Array.from(lineageIds));
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to save lineage IDs to the local cache', error);
+		}
+	}
 }

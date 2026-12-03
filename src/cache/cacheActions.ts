@@ -1,20 +1,32 @@
 import { Notice } from 'obsidian';
 import { clearLocalCache } from './localCache';
-import { downloadAllFeats } from '../dnd/feats/featCache';
+import {
+	downloadFeatsForSource,
+	type FeatDownloadProgress,
+	type FeatDownloadResult,
+} from '../dnd/feats/featCache';
+import {
+	downloadLineagesForSource,
+	type LineageDownloadProgress,
+	type LineageDownloadResult,
+} from '../dnd/lineages/lineageCache';
 
-/** Download all supported content and report the result to the user. */
-export function downloadAll(): void {
-	void downloadAllFeats()
-		.then(({ total, failed }) => {
-			const message = failed
-				? `Offline feat download finished: ${total - failed} of ${total} succeeded; ${failed} failed.`
-				: `All ${total} feats are available offline.`;
-			new Notice(message);
-		})
-		.catch((error: unknown) => {
-			console.error('DnD Wiki: Failed to download all feats', error);
-			new Notice('Failed to download all feats. See the console for details.');
-		});
+/** Start downloading feats and optionally report progress to the caller. */
+export function downloadFeats(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: FeatDownloadProgress) => void,
+): Promise<FeatDownloadResult> {
+	return downloadFeatsForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Download lineages for one configured source and report progress. */
+export function downloadLineages(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: LineageDownloadProgress) => void,
+): Promise<LineageDownloadResult> {
+	return downloadLineagesForSource(urlKey, baseUrl, onProgress);
 }
 
 /** Clear the local cache and report the result to the user. */

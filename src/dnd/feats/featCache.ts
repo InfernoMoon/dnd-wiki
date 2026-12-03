@@ -1,4 +1,4 @@
-import { getLocalCacheEnabled, peekBaseUrls } from '../../settings/settingsService';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
 import type { CachedRender } from '../../cache/renderCache';
 import {
 	getPersistedIds,
@@ -11,34 +11,31 @@ import { ensureFeatCached, featIdCache, preloadAllFeatIds } from './featService'
 /** Get a persisted feat render for a source. */
 export async function getPersistedFeat(
 	urlKey: string,
-	baseUrl: string,
 	featId: string,
 ): Promise<CachedRender | null> {
-	return getPersistedRender('feat', urlKey, baseUrl, featId);
+	return getPersistedRender('feat', urlKey, featId);
 }
 
 /** Store a feat render in the persistent cache. */
 export async function setPersistedFeat(
 	urlKey: string,
-	baseUrl: string,
 	featIds: string[],
 	value: CachedRender,
 ): Promise<void> {
-	return setPersistedRender('feat', urlKey, baseUrl, featIds, value);
+	return setPersistedRender('feat', urlKey, featIds, value);
 }
 
 /** Get the persisted list of available feats for a source. */
-export async function getPersistedFeatIds(urlKey: string, baseUrl: string): Promise<string[]> {
-	return getPersistedIds('feat', urlKey, baseUrl);
+export async function getPersistedFeatIds(urlKey: string): Promise<string[]> {
+	return getPersistedIds('feat', urlKey);
 }
 
 /** Store the list of available feats for a source. */
 export async function setPersistedFeatIds(
 	urlKey: string,
-	baseUrl: string,
 	featIds: string[],
 ): Promise<void> {
-	return setPersistedIds('feat', urlKey, baseUrl, featIds);
+	return setPersistedIds('feat', urlKey, featIds);
 }
 
 export interface FeatDownloadResult {
@@ -46,38 +43,40 @@ export interface FeatDownloadResult {
 	failed: number;
 }
 
-/** Download every online feat for every configured source into the local cache. */
-export async function downloadAllFeats(): Promise<FeatDownloadResult> {
+export interface FeatDownloadProgress {
+	completed: number;
+	total: number;
+	failed: number;
+}
+
+/** Download every feat for one configured source into the local cache. */
+export async function downloadFeatsForSource(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: FeatDownloadProgress) => void,
+): Promise<FeatDownloadResult> {
 	if (!(await getLocalCacheEnabled())) {
 		throw new Error('Local caching is disabled.');
 	}
 
-	const urls = await peekBaseUrls();
-	let total = 0;
+	const normalizedBaseUrl = baseUrl.trim();
+	if (!normalizedBaseUrl) return { total: 0, failed: 0 };
+
+	await preloadAllFeatIds(urlKey, normalizedBaseUrl);
+	const featIds = featIdCache.get(urlKey);
+	const total = featIds.length;
 	let failed = 0;
+	onProgress?.({ completed: 0, total, failed });
 
-	for (const [urlKey, configuredBaseUrl] of Object.entries(urls)) {
-		const baseUrl = configuredBaseUrl.trim();
-		if (!baseUrl) continue;
-
+	for (let index = 0; index < featIds.length; index++) {
+		const featId = featIds[index];
 		try {
-			await preloadAllFeatIds(urlKey, baseUrl);
+			if (!await ensureFeatCached(featId, urlKey, normalizedBaseUrl)) failed++;
 		} catch (error: unknown) {
-			console.warn(`DnD Wiki: Failed to load feat names for ${urlKey}`, error);
+			console.warn(`DnD Wiki: Failed to cache feat ${featId} from ${urlKey}`, error);
 			failed++;
-			continue;
 		}
-
-		const featIds = featIdCache.get(urlKey);
-		total += featIds.length;
-		for (const featId of featIds) {
-			try {
-				if (!await ensureFeatCached(featId, urlKey, baseUrl)) failed++;
-			} catch (error: unknown) {
-				console.warn(`DnD Wiki: Failed to cache feat ${featId} from ${urlKey}`, error);
-				failed++;
-			}
-		}
+		onProgress?.({ completed: index + 1, total, failed });
 	}
 
 	return { total, failed };

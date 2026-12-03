@@ -77,6 +77,22 @@
 	margin-top: 12px;
 }
 
+.dnd-wiki-cache-progress {
+	display: block;
+	margin: 0.75em 0;
+	width: 100%;
+}
+
+.dnd-wiki-cache-download-status {
+	min-height: 1.5em;
+	margin-bottom: 0.5em;
+	white-space: nowrap;
+}
+
+.dnd-wiki-cache-source-download {
+	margin-left: 2em;
+}
+
 .dnd-wiki-homebrew-category-settings {
 	border-left: 2px solid var(--background-modifier-border);
 	margin: 0.5em 0 1em;

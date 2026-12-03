@@ -39,11 +39,24 @@ function isCachedRender(value: unknown): value is CachedRender {
 	return typeof record.title === 'string' && typeof record.html === 'string';
 }
 
+function isLegacySourceKey(sourceKey: string): boolean {
+	if (!sourceKey.startsWith('[')) return false;
+	try {
+		const parsed: unknown = JSON.parse(sourceKey);
+		return Array.isArray(parsed)
+			&& parsed.length === 2
+			&& parsed.every((part): part is string => typeof part === 'string');
+	} catch {
+		return false;
+	}
+}
+
 function parseSourceCaches(value: unknown): Record<string, Record<string, CachedRender>> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
 
 	const sources: Record<string, Record<string, CachedRender>> = {};
 	for (const [sourceKey, sourceValue] of Object.entries(value)) {
+		if (isLegacySourceKey(sourceKey)) continue;
 		if (typeof sourceValue !== 'object' || sourceValue === null || Array.isArray(sourceValue)) continue;
 		const sourceCache: Record<string, CachedRender> = {};
 		for (const [entryId, entryValue] of Object.entries(sourceValue)) {
@@ -60,6 +73,7 @@ function parseIdCaches(value: unknown): Record<string, string[]> {
 
 	const sources: Record<string, string[]> = {};
 	for (const [sourceKey, sourceValue] of Object.entries(value)) {
+		if (isLegacySourceKey(sourceKey)) continue;
 		if (!Array.isArray(sourceValue)) continue;
 		const ids = sourceValue.filter((id): id is string => typeof id === 'string' && Boolean(id));
 		if (ids.length) sources[sourceKey] = Array.from(new Set(ids));
@@ -122,10 +136,6 @@ async function ensureCacheLoaded(): Promise<void> {
 	}
 }
 
-function getSourceKey(urlKey: string, baseUrl: string): string {
-	return JSON.stringify([urlKey, baseUrl]);
-}
-
 async function saveCache(): Promise<void> {
 	const cachePath = getCachePath();
 	const plugin = pluginRef;
@@ -144,29 +154,26 @@ async function saveCache(): Promise<void> {
 export async function getPersistedRender(
 	contentType: string,
 	urlKey: string,
-	baseUrl: string,
 	entryId: string,
 ): Promise<CachedRender | null> {
 	await ensureCacheLoaded();
-	return loadedCache?.renders[contentType]?.[getSourceKey(urlKey, baseUrl)]?.[entryId] ?? null;
+	return loadedCache?.renders[contentType]?.[urlKey]?.[entryId] ?? null;
 }
 
 /** Store a rendered entry for a content type and source. */
 export async function setPersistedRender(
 	contentType: string,
 	urlKey: string,
-	baseUrl: string,
 	entryIds: string[],
 	value: CachedRender,
 ): Promise<void> {
 	await ensureCacheLoaded();
 	if (!loadedCache || !entryIds.length) return;
 
-	const sourceKey = getSourceKey(urlKey, baseUrl);
 	const contentCache = loadedCache.renders[contentType] ?? {};
-	const sourceCache = contentCache[sourceKey] ?? {};
+	const sourceCache = contentCache[urlKey] ?? {};
 	for (const entryId of entryIds) sourceCache[entryId] = value;
-	contentCache[sourceKey] = sourceCache;
+	contentCache[urlKey] = sourceCache;
 	loadedCache.renders[contentType] = contentCache;
 	await saveCache();
 }
@@ -175,25 +182,22 @@ export async function setPersistedRender(
 export async function getPersistedIds(
 	contentType: string,
 	urlKey: string,
-	baseUrl: string,
 ): Promise<string[]> {
 	await ensureCacheLoaded();
-	return loadedCache?.ids[contentType]?.[getSourceKey(urlKey, baseUrl)] ?? [];
+	return loadedCache?.ids[contentType]?.[urlKey] ?? [];
 }
 
 /** Store available IDs for a content type and source. */
 export async function setPersistedIds(
 	contentType: string,
 	urlKey: string,
-	baseUrl: string,
 	ids: string[],
 ): Promise<void> {
 	await ensureCacheLoaded();
 	if (!loadedCache || !ids.length) return;
 
-	const sourceKey = getSourceKey(urlKey, baseUrl);
 	const contentCache = loadedCache.ids[contentType] ?? {};
-	contentCache[sourceKey] = Array.from(new Set(ids));
+	contentCache[urlKey] = Array.from(new Set(ids));
 	loadedCache.ids[contentType] = contentCache;
 	await saveCache();
 }

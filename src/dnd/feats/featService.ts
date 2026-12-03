@@ -1,8 +1,15 @@
 import { IdCache } from '../../cache/idCache';
 import { RenderCache } from '../../cache/renderCache';
 import type { CachedRender } from '../../cache/renderCache';
+import {
+	getPersistedFeat,
+	getPersistedFeatIds,
+	setPersistedFeat,
+	setPersistedFeatIds,
+} from './featCache';
 import { fetchPageContentWithSlugFallbacks, is2024Source } from '../../utils/wikiPageFetcher';
 import { nameToSlugs } from '../../utils/text';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
 import { loadFromLinks, loadFromTable, LoaderConfig } from '../../utils/wikiIndexLoader';
 import {
 	getCachedHomebrewFeatIds,
@@ -31,6 +38,16 @@ export async function ensureFeatCached(
 		const existing = featRenderCache.get(urlKey, featId);
 		if (existing) return existing;
 	}
+	const localCacheEnabled = await getLocalCacheEnabled();
+	if (localCacheEnabled) {
+		for (const featId of featIds) {
+			const existing = await getPersistedFeat(urlKey, baseUrl, featId);
+			if (existing) {
+				for (const cachedFeatId of featIds) featRenderCache.set(urlKey, cachedFeatId, existing);
+				return existing;
+			}
+		}
+	}
 	const fetched = await fetchPageContentWithSlugFallbacks(baseUrl, 'feat', featName);
 	if (!fetched.ok) return null;
 
@@ -39,11 +56,31 @@ export async function ensureFeatCached(
 		html: fetched.contentHtml,
 	};
 	for (const featId of featIds) featRenderCache.set(urlKey, featId, cached);
+	if (localCacheEnabled) {
+		try {
+			await setPersistedFeat(urlKey, baseUrl, featIds, cached);
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to save feat to the local cache', error);
+		}
+	}
 	return cached;
 }
 
 export async function preloadAllFeatIds(urlKey: string, baseUrl: string): Promise<void> {
 	featIdCache.addMany(urlKey, getCachedHomebrewFeatIds());
+	const localCacheEnabled = await getLocalCacheEnabled();
+	if (localCacheEnabled) {
+		try {
+			const cachedFeatIds = await getPersistedFeatIds(urlKey, baseUrl);
+			if (cachedFeatIds.length) {
+				featIdCache.addMany(urlKey, cachedFeatIds);
+				return;
+			}
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to load feat IDs from the local cache', error);
+		}
+	}
+
 	const config: LoaderConfig = {
 		baseUrl,
 		indexPath: '/feats',
@@ -58,5 +95,15 @@ export async function preloadAllFeatIds(urlKey: string, baseUrl: string): Promis
 	const featIds = is2024
 		? await loadFromTable(config)
 		: await loadFromLinks(config);
-	featIdCache.addMany(urlKey, featIds);
+	if (featIds.size) {
+		featIdCache.addMany(urlKey, featIds);
+		if (localCacheEnabled) {
+			try {
+				await setPersistedFeatIds(urlKey, baseUrl, Array.from(featIds));
+			} catch (error: unknown) {
+				console.warn('DnD Wiki: Failed to save feat IDs to the local cache', error);
+			}
+		}
+		return;
+	}
 }

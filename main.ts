@@ -4,6 +4,7 @@ import { renderSpellList } from './src/dnd/spells/spelllist';
 import { renderFeat } from './src/dnd/feats/feat';
 import { renderItem } from './src/dnd/items/item';
 import { configurePluginRef, peekBaseUrls, initializeDefaultUrls } from './src/settings/settingsService';
+import { configureLocalCache } from './src/cache/localCache';
 import { preloadAllSpellNames } from './src/dnd/spells/spellUtils';
 import { SpellNameSuggest } from './src/suggest/suggestSpell';
 import { SpellListSuggest } from './src/suggest/suggestSpellList';
@@ -49,6 +50,7 @@ import { configureHomebrewService } from './src/homebrew/homebrewService';
 export default class DndWiki extends Plugin {
 	async onload() {
 		configurePluginRef(this);
+		configureLocalCache(this);
 		configureHomebrewService(this.app);
 		registerHomebrewFileCommand(this.app, (command) => this.addCommand(command));
 		void ensureHomebrewPropertyTypes(this.app.vault).catch((error: unknown) => {

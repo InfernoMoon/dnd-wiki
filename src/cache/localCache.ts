@@ -1,9 +1,217 @@
-/** Placeholder for removing all persisted offline content. */
-export async function clearLocalCache(): Promise<void> {
-	// The persistent cache will be added here.
+import { normalizePath, type Plugin } from 'obsidian';
+import type { CachedRender } from './renderCache';
+
+interface LocalCacheData {
+	version: 1;
+	ids: Record<string, Record<string, string[]>>;
+	renders: Record<string, Record<string, Record<string, CachedRender>>>;
 }
 
-/** Placeholder for downloading all supported content for offline use. */
-export async function downloadAllContent(): Promise<void> {
-	// The full-source download will be added here.
+function createEmptyCache(): LocalCacheData {
+	return {
+		version: 1,
+		ids: {},
+		renders: {},
+	};
+}
+
+let pluginRef: Plugin | undefined;
+let loadedCache: LocalCacheData | null = null;
+let loadingCache: Promise<void> | null = null;
+let writeQueue: Promise<void> = Promise.resolve();
+
+/** Connect the persistent cache to the active plugin instance. */
+export function configureLocalCache(plugin: Plugin): void {
+	pluginRef = plugin;
+	loadedCache = null;
+	loadingCache = null;
+	writeQueue = Promise.resolve();
+}
+
+function getCachePath(): string | null {
+	const pluginDirectory = pluginRef?.manifest.dir;
+	return pluginDirectory ? normalizePath(`${pluginDirectory}/cache.json`) : null;
+}
+
+function isCachedRender(value: unknown): value is CachedRender {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const record = value as Record<string, unknown>;
+	return typeof record.title === 'string' && typeof record.html === 'string';
+}
+
+function parseSourceCaches(value: unknown): Record<string, Record<string, CachedRender>> {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+
+	const sources: Record<string, Record<string, CachedRender>> = {};
+	for (const [sourceKey, sourceValue] of Object.entries(value)) {
+		if (typeof sourceValue !== 'object' || sourceValue === null || Array.isArray(sourceValue)) continue;
+		const sourceCache: Record<string, CachedRender> = {};
+		for (const [entryId, entryValue] of Object.entries(sourceValue)) {
+			if (isCachedRender(entryValue)) sourceCache[entryId] = entryValue;
+		}
+		if (Object.keys(sourceCache).length) sources[sourceKey] = sourceCache;
+	}
+
+	return sources;
+}
+
+function parseIdCaches(value: unknown): Record<string, string[]> {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+
+	const sources: Record<string, string[]> = {};
+	for (const [sourceKey, sourceValue] of Object.entries(value)) {
+		if (!Array.isArray(sourceValue)) continue;
+		const ids = sourceValue.filter((id): id is string => typeof id === 'string' && Boolean(id));
+		if (ids.length) sources[sourceKey] = Array.from(new Set(ids));
+	}
+
+	return sources;
+}
+
+function parseCacheData(value: unknown): LocalCacheData {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return createEmptyCache();
+	const record = value as Record<string, unknown>;
+	if (record.version !== 1) return createEmptyCache();
+	const ids: Record<string, Record<string, string[]>> = {};
+	if (typeof record.ids === 'object' && record.ids !== null && !Array.isArray(record.ids)) {
+		for (const [contentType, contentValue] of Object.entries(record.ids)) {
+			const sources = parseIdCaches(contentValue);
+			if (Object.keys(sources).length) ids[contentType] = sources;
+		}
+	}
+
+	if (typeof record.renders === 'object' && record.renders !== null && !Array.isArray(record.renders)) {
+		const renders: Record<string, Record<string, Record<string, CachedRender>>> = {};
+		for (const [contentType, contentValue] of Object.entries(record.renders)) {
+			const sources = parseSourceCaches(contentValue);
+			if (Object.keys(sources).length) renders[contentType] = sources;
+		}
+		return { version: 1, ids, renders };
+	}
+
+	// Migrate the original feat-only cache format to the generic render format.
+	const legacyFeats = parseSourceCaches(record.feats);
+	return Object.keys(legacyFeats).length
+		? { version: 1, ids, renders: { feat: legacyFeats } }
+		: { version: 1, ids, renders: {} };
+}
+
+async function ensureCacheLoaded(): Promise<void> {
+	if (loadedCache) return;
+	if (loadingCache) return loadingCache;
+
+	loadingCache = (async () => {
+		const cachePath = getCachePath();
+		if (!cachePath || !pluginRef) {
+			loadedCache = createEmptyCache();
+			return;
+		}
+
+		try {
+			const raw = await pluginRef.app.vault.adapter.read(cachePath);
+			loadedCache = parseCacheData(JSON.parse(raw) as unknown);
+		} catch {
+			loadedCache = createEmptyCache();
+		}
+	})();
+
+	try {
+		await loadingCache;
+	} finally {
+		loadingCache = null;
+	}
+}
+
+function getSourceKey(urlKey: string, baseUrl: string): string {
+	return JSON.stringify([urlKey, baseUrl]);
+}
+
+async function saveCache(): Promise<void> {
+	const cachePath = getCachePath();
+	const plugin = pluginRef;
+	const cache = loadedCache;
+	if (!cachePath || !plugin || !cache) return;
+
+	const serialized = JSON.stringify(cache, null, '\t');
+	writeQueue = writeQueue
+		.catch(() => undefined)
+		.then(() => plugin.app.vault.adapter.write(cachePath, serialized));
+	await writeQueue;
+}
+
+
+/** Get a persisted rendered entry for a content type and source. */
+export async function getPersistedRender(
+	contentType: string,
+	urlKey: string,
+	baseUrl: string,
+	entryId: string,
+): Promise<CachedRender | null> {
+	await ensureCacheLoaded();
+	return loadedCache?.renders[contentType]?.[getSourceKey(urlKey, baseUrl)]?.[entryId] ?? null;
+}
+
+/** Store a rendered entry for a content type and source. */
+export async function setPersistedRender(
+	contentType: string,
+	urlKey: string,
+	baseUrl: string,
+	entryIds: string[],
+	value: CachedRender,
+): Promise<void> {
+	await ensureCacheLoaded();
+	if (!loadedCache || !entryIds.length) return;
+
+	const sourceKey = getSourceKey(urlKey, baseUrl);
+	const contentCache = loadedCache.renders[contentType] ?? {};
+	const sourceCache = contentCache[sourceKey] ?? {};
+	for (const entryId of entryIds) sourceCache[entryId] = value;
+	contentCache[sourceKey] = sourceCache;
+	loadedCache.renders[contentType] = contentCache;
+	await saveCache();
+}
+
+/** Get persisted IDs for a content type and source. */
+export async function getPersistedIds(
+	contentType: string,
+	urlKey: string,
+	baseUrl: string,
+): Promise<string[]> {
+	await ensureCacheLoaded();
+	return loadedCache?.ids[contentType]?.[getSourceKey(urlKey, baseUrl)] ?? [];
+}
+
+/** Store available IDs for a content type and source. */
+export async function setPersistedIds(
+	contentType: string,
+	urlKey: string,
+	baseUrl: string,
+	ids: string[],
+): Promise<void> {
+	await ensureCacheLoaded();
+	if (!loadedCache || !ids.length) return;
+
+	const sourceKey = getSourceKey(urlKey, baseUrl);
+	const contentCache = loadedCache.ids[contentType] ?? {};
+	contentCache[sourceKey] = Array.from(new Set(ids));
+	loadedCache.ids[contentType] = contentCache;
+	await saveCache();
+}
+
+/** Remove the persistent offline cache file. */
+export async function clearLocalCache(): Promise<void> {
+	await ensureCacheLoaded();
+	const cachePath = getCachePath();
+	const plugin = pluginRef;
+	if (!cachePath || !plugin) return;
+
+	writeQueue = writeQueue
+		.catch(() => undefined)
+		.then(async () => {
+			if (await plugin.app.vault.adapter.exists(cachePath)) {
+				await plugin.app.vault.adapter.remove(cachePath);
+			}
+		});
+	await writeQueue;
+	loadedCache = createEmptyCache();
 }

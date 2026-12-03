@@ -11,7 +11,7 @@ import { ensureHomebrewFolderPath } from '../homebrew/homebrew';
 import { updateHomebrewFiles } from '../homebrew/homebrew';
 import { createHomebrewTemplateFolders } from '../homebrew/homebrewTemplates';
 import { openHomebrewFileModal } from '../homebrew/homebrewCommand';
-import { clearLocalCache, downloadAllContent } from '../cache/localCache';
+import { clearCache, downloadAll } from '../cache/cacheActions';
 
 interface DeclarativeSettingDefinition {
   name?: string;
@@ -248,7 +248,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
     const cacheItems: DeclarativeSettingDefinition[] = [
       {
         name: 'Enable local cache',
-        desc: 'Save downloaded content locally so it can be used offline. This might take some time and increase storage usage.',
+        desc: 'Save downloaded content locally so it can be used offline.',
         render: (setting) => {
           void getLocalCacheEnabled()
             .then((enabled) => {
@@ -271,9 +271,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
         render: (setting) => {
           setting.addButton((button) => {
             button.setButtonText('Clear all').onClick(() => {
-              void clearLocalCache().catch((error: unknown) => {
-                console.warn('DnD Wiki: Failed to clear the local cache', error);
-              });
+              clearCache();
             });
           });
         },
@@ -284,9 +282,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
         render: (setting) => {
           setting.addButton((button) => {
             button.setButtonText('Download all').onClick(() => {
-              void downloadAllContent().catch((error: unknown) => {
-                console.warn('DnD Wiki: Failed to download all content', error);
-              });
+              downloadAll();
             });
           });
         },
@@ -346,9 +342,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
       .setDesc('Remove all downloaded content from the local cache.')
       .addButton((button) => {
         button.setButtonText('Clear all').onClick(() => {
-          void clearLocalCache().catch((error: unknown) => {
-            console.warn('DnD Wiki: Failed to clear the local cache', error);
-          });
+          clearCache();
         });
       });
 
@@ -357,9 +351,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
       .setDesc('Download all supported content so it is available offline. This may take some time.')
       .addButton((button) => {
         button.setButtonText('Download all').onClick(() => {
-          void downloadAllContent().catch((error: unknown) => {
-            console.warn('DnD Wiki: Failed to download all content', error);
-          });
+          downloadAll();
         });
       });
   }

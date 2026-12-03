@@ -1,7 +1,5 @@
 import type { MarkdownPostProcessorContext } from 'obsidian';
-import { FilteredListCache } from '../../cache/filteredListCache';
 import { getTextProperties } from '../../utils/directives';
-import { extractTableNamesFromFirstCell } from '../../utils/dom';
 import { renderCollapsible, renderNoResultsMessage, requireBaseUrl } from '../../utils/renderer';
 import { matchesSearch, parseSearchDirective, parseSearchModeDirective } from '../../utils/search';
 import type { SearchMode } from '../../utils/search';
@@ -11,6 +9,7 @@ import {
 	ensureItemCached,
 	getItemCollectionName,
 	getItemIndex,
+	itemListCache,
 } from './itemService';
 import type { ItemIndex, ItemIndexEntry } from './itemService';
 import { ItemListCacheItem } from './itemListCacheItem';
@@ -49,8 +48,6 @@ const LEVEL_INDEX_TO_WORD = Object.entries(STATIC_ITEM_RARITY_WORD_TO_INDEX)
 		result[index] = word;
 		return result;
 	}, {});
-
-const itemListCache = new FilteredListCache<ItemListCacheItem, string[]>();
 
 export async function renderItemList(
 	source: string,
@@ -281,26 +278,15 @@ function filterItemsByLevel(
 		: [];
 	if (!levels.length) return { items: index.items };
 
-	const allowedNames = new Set<string>();
-	for (const itemLevel of levels) {
-		const tab = index.document.querySelector(`#wiki-tab-0-${itemLevel}`);
-		if (!tab) continue;
-
-		for (const name of extractTableNamesFromFirstCell(tab)) {
-			allowedNames.add(getPrimarySlug(name));
-		}
-	}
-
-	if (!allowedNames.size) {
+	const items = index.items.filter(item => item.level !== null && levels.includes(item.level));
+	if (!items.length) {
 		return {
 			items: null,
 			message: `No items found for levels ${levels.join(', ')}`,
 		};
 	}
 
-	return {
-		items: index.items.filter(item => allowedNames.has(getPrimarySlug(item.name))),
-	};
+	return { items };
 }
 
 function normalizeType(type: string): string {

@@ -12,6 +12,12 @@ import {
 	type LineageDownloadProgress,
 	type LineageDownloadResult,
 } from '../dnd/lineages/lineageCache';
+import {
+	downloadItemsForSource,
+	getItemDownloadProgress,
+	type ItemDownloadProgress,
+	type ItemDownloadResult,
+} from '../dnd/items/itemCache';
 
 /** Start downloading feats and optionally report progress to the caller. */
 export function downloadFeats(
@@ -45,6 +51,23 @@ export function getLineageProgress(
 	baseUrl: string,
 ): Promise<LineageDownloadProgress> {
 	return getLineageDownloadProgress(urlKey, baseUrl);
+}
+
+/** Download magic items for one configured source and report progress. */
+export function downloadItems(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: ItemDownloadProgress) => void,
+): Promise<ItemDownloadResult> {
+	return downloadItemsForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Read persisted magic-item progress for one source without downloading content. */
+export function getItemProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<ItemDownloadProgress> {
+	return getItemDownloadProgress(urlKey, baseUrl);
 }
 
 /** Clear the local cache and report the result to the user. */

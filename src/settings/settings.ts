@@ -15,6 +15,7 @@ import { clearCache } from '../cache/cacheActions';
 import {
   displayCacheSettings,
   renderConfiguredFeatDownloadSettings,
+  renderConfiguredItemDownloadSettings,
   renderConfiguredLineageDownloadSettings,
 } from './cacheSettings';
 
@@ -299,6 +300,14 @@ export class DndCardsSettingTab extends PluginSettingTab {
             render: (setting) => {
               void renderConfiguredLineageDownloadSettings(setting).catch((error: unknown) => {
                 console.warn('DnD Wiki: Failed to render lineage download options', error);
+              });
+            },
+          },
+          {
+            name: 'Magic items',
+            render: (setting) => {
+              void renderConfiguredItemDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render item download options', error);
               });
             },
           },

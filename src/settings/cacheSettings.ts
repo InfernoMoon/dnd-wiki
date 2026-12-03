@@ -2,8 +2,10 @@ import { Setting, type ButtonComponent } from 'obsidian';
 import {
 	clearCache,
 	downloadFeats,
+	downloadItems,
 	downloadLineages,
 	getFeatProgress,
+	getItemProgress,
 	getLineageProgress,
 } from '../cache/cacheActions';
 import {
@@ -200,6 +202,16 @@ export function renderLineageDownloadSetting(setting: Setting, urlKey: string, b
 	);
 }
 
+export function renderItemDownloadSetting(setting: Setting, urlKey: string, baseUrl: string): void {
+	renderDownloadSetting(
+		setting,
+		`items:${urlKey}`,
+		`Magic Items (${urlKey})`,
+		onProgress => downloadItems(urlKey, baseUrl, onProgress),
+		() => getItemProgress(urlKey, baseUrl),
+	);
+}
+
 async function renderConfiguredSourceDownloadSettings(
 	setting: Setting,
 	renderSource: (setting: Setting, urlKey: string, baseUrl: string) => void,
@@ -228,6 +240,11 @@ export function renderConfiguredFeatDownloadSettings(setting: Setting): Promise<
 /** Replace a declarative lineage entry with one download option per source URL. */
 export function renderConfiguredLineageDownloadSettings(setting: Setting): Promise<void> {
 	return renderConfiguredSourceDownloadSettings(setting, renderLineageDownloadSetting);
+}
+
+/** Replace a declarative item entry with one download option per source URL. */
+export function renderConfiguredItemDownloadSettings(setting: Setting): Promise<void> {
+	return renderConfiguredSourceDownloadSettings(setting, renderItemDownloadSetting);
 }
 
 /** Render the local-cache settings and content download controls. */
@@ -293,4 +310,5 @@ export async function displayCacheSettings(containerEl: HTMLElement): Promise<vo
 
 	renderGroup('Feats', renderFeatDownloadSetting);
 	renderGroup('Lineages', renderLineageDownloadSetting);
+	renderGroup('Magic Items', renderItemDownloadSetting);
 }

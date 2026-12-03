@@ -3,6 +3,7 @@ import type { CachedRender } from './renderCache';
 
 interface LocalCacheData {
 	version: 1;
+	data: Record<string, Record<string, unknown>>;
 	ids: Record<string, Record<string, string[]>>;
 	renders: Record<string, Record<string, Record<string, CachedRender>>>;
 }
@@ -10,6 +11,7 @@ interface LocalCacheData {
 function createEmptyCache(): LocalCacheData {
 	return {
 		version: 1,
+		data: {},
 		ids: {},
 		renders: {},
 	};
@@ -82,10 +84,28 @@ function parseIdCaches(value: unknown): Record<string, string[]> {
 	return sources;
 }
 
+function parseDataCaches(value: unknown): Record<string, Record<string, unknown>> {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+
+	const contentTypes: Record<string, Record<string, unknown>> = {};
+	for (const [contentType, contentValue] of Object.entries(value)) {
+		if (typeof contentValue !== 'object' || contentValue === null || Array.isArray(contentValue)) continue;
+		const sources: Record<string, unknown> = {};
+		for (const [sourceKey, sourceValue] of Object.entries(contentValue)) {
+			if (isLegacySourceKey(sourceKey)) continue;
+			sources[sourceKey] = sourceValue;
+		}
+		if (Object.keys(sources).length) contentTypes[contentType] = sources;
+	}
+
+	return contentTypes;
+}
+
 function parseCacheData(value: unknown): LocalCacheData {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return createEmptyCache();
 	const record = value as Record<string, unknown>;
 	if (record.version !== 1) return createEmptyCache();
+	const data = parseDataCaches(record.data);
 	const ids: Record<string, Record<string, string[]>> = {};
 	if (typeof record.ids === 'object' && record.ids !== null && !Array.isArray(record.ids)) {
 		for (const [contentType, contentValue] of Object.entries(record.ids)) {
@@ -100,14 +120,14 @@ function parseCacheData(value: unknown): LocalCacheData {
 			const sources = parseSourceCaches(contentValue);
 			if (Object.keys(sources).length) renders[contentType] = sources;
 		}
-		return { version: 1, ids, renders };
+		return { version: 1, data, ids, renders };
 	}
 
 	// Migrate the original feat-only cache format to the generic render format.
 	const legacyFeats = parseSourceCaches(record.feats);
 	return Object.keys(legacyFeats).length
-		? { version: 1, ids, renders: { feat: legacyFeats } }
-		: { version: 1, ids, renders: {} };
+		? { version: 1, data, ids, renders: { feat: legacyFeats } }
+		: { version: 1, data, ids, renders: {} };
 }
 
 async function ensureCacheLoaded(): Promise<void> {
@@ -178,6 +198,27 @@ export async function setPersistedRender(
 	await saveCache();
 }
 
+/** Get persisted source data for a content type. */
+export async function getPersistedData(contentType: string, urlKey: string): Promise<unknown | null> {
+	await ensureCacheLoaded();
+	return loadedCache?.data[contentType]?.[urlKey] ?? null;
+}
+
+/** Store source data for a content type. */
+export async function setPersistedData(
+	contentType: string,
+	urlKey: string,
+	value: unknown,
+): Promise<void> {
+	await ensureCacheLoaded();
+	if (!loadedCache) return;
+
+	const contentCache = loadedCache.data[contentType] ?? {};
+	contentCache[urlKey] = value;
+	loadedCache.data[contentType] = contentCache;
+	await saveCache();
+}
+
 /** Count persisted rendered entries for a content type and source. */
 export async function countPersistedRenders(
 	contentType: string,
@@ -221,6 +262,7 @@ export async function clearPersistedContent(contentType: string, urlKey: string)
 
 	delete loadedCache.ids[contentType]?.[urlKey];
 	delete loadedCache.renders[contentType]?.[urlKey];
+	delete loadedCache.data[contentType]?.[urlKey];
 	await saveCache();
 }
 

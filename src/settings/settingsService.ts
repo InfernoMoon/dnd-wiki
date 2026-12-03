@@ -4,6 +4,7 @@ import type { Plugin } from 'obsidian';
 export interface PluginData {
 	baseurl?: string;
 	baseurls?: Record<string, string>;
+	localCacheEnabled?: boolean;
 	homebrewSearchEntireVault?: boolean;
 	homebrewFolderPath?: string;
 	homebrewClasses?: string[];
@@ -36,6 +37,19 @@ export async function loadPluginData(): Promise<PluginData> {
 /** Save the plugin's persisted data when the service has been configured. */
 export async function savePluginData(data: PluginData): Promise<void> {
 	if (pluginRef) await pluginRef.saveData(data);
+}
+
+/** Return whether downloaded content should be saved for offline use. */
+export async function getLocalCacheEnabled(): Promise<boolean> {
+	const settings = await loadPluginData();
+	return settings.localCacheEnabled ?? true;
+}
+
+/** Save the local-cache preference. */
+export async function setLocalCacheEnabled(enabled: boolean): Promise<void> {
+	const settings = await loadPluginData();
+	settings.localCacheEnabled = enabled;
+	await savePluginData(settings);
 }
 
 /** Read all configured source URLs. */

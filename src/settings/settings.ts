@@ -1,16 +1,22 @@
 import { App, Plugin, PluginSettingTab, Setting, Notice } from 'obsidian';
-import { peekBaseUrls, setBaseUrls } from './settingsService';
+import {
+  getLocalCacheEnabled,
+  peekBaseUrls,
+  setBaseUrls,
+  setLocalCacheEnabled,
+} from './settingsService';
 import { DEFAULT_HOMEBREW_FOLDER, getHomebrewSettings, setHomebrewSettings } from '../homebrew/homebrewSettings';
 import type { HomebrewSettings } from '../homebrew/homebrewSettings';
 import { ensureHomebrewFolderPath } from '../homebrew/homebrew';
 import { updateHomebrewFiles } from '../homebrew/homebrew';
 import { createHomebrewTemplateFolders } from '../homebrew/homebrewTemplates';
 import { openHomebrewFileModal } from '../homebrew/homebrewCommand';
+import { clearLocalCache, downloadAllContent } from '../cache/localCache';
 
 interface DeclarativeSettingDefinition {
   name?: string;
   desc?: string;
-  type?: 'group';
+  type?: 'group' | 'page';
   heading?: string;
   items?: DeclarativeSettingDefinition[];
   render?: (setting: Setting) => void;
@@ -102,6 +108,29 @@ export class DndCardsSettingTab extends PluginSettingTab {
 
   /** Declarative definitions enable settings search in Obsidian 1.13+. */
   getSettingDefinitions(): DeclarativeSettingDefinition[] {
+    const additionalHomebrewItems: DeclarativeSettingDefinition[] = ([
+      ['classes', 'Additional classes'],
+      ['magicSchools', 'Additional magic schools'],
+      ['weaponTypes', 'Additional weapon types'],
+      ['magicItemTypes', 'Additional magic item types'],
+    ] as const).map(([key, name]) => ({
+      name,
+      render: (setting: Setting) => {
+        void this.withHomebrewSettings(setting, (row, settings) => {
+          row.addText((text) => {
+            text.setValue(settings[key].join(', '))
+              .setPlaceholder('Comma-separated values')
+              .onChange((value) => {
+                settings[key] = parseSuggestionValues(value);
+                void setHomebrewSettings(settings).catch((error: unknown) => {
+                  console.warn('DnD Wiki: Failed to save homebrew suggestion values', error);
+                });
+              });
+          });
+        });
+      },
+    }));
+
     const homebrewItems: DeclarativeSettingDefinition[] = [
       {
         name: 'Homebrew template folder',
@@ -208,43 +237,131 @@ export class DndCardsSettingTab extends PluginSettingTab {
           });
         },
       },
-      ...([
-        ['classes', 'Additional classes'],
-        ['magicSchools', 'Additional magic schools'],
-        ['weaponTypes', 'Additional weapon types'],
-        ['magicItemTypes', 'Additional magic item types'],
-      ] as const).map(([key, name]) => ({
-        name,
-        render: (setting: Setting) => {
-          void this.withHomebrewSettings(setting, (row, settings) => {
-            row.addText((text) => {
-              text.setValue(settings[key].join(', '))
-                .setPlaceholder('Comma-separated values')
-                .onChange((value) => {
-                  settings[key] = parseSuggestionValues(value);
-                  void setHomebrewSettings(settings).catch((error: unknown) => {
-                    console.warn('DnD Wiki: Failed to save homebrew suggestion values', error);
+      {
+        type: 'page',
+        name: 'Additional homebrew values',
+        desc: 'Add custom values to the built-in suggestions.',
+        items: additionalHomebrewItems,
+      },
+    ];
+
+    const cacheItems: DeclarativeSettingDefinition[] = [
+      {
+        name: 'Enable local cache',
+        desc: 'Save downloaded content locally so it can be used offline. This might take some time and increase storage usage.',
+        render: (setting) => {
+          void getLocalCacheEnabled()
+            .then((enabled) => {
+              setting.addToggle((toggle) => {
+                toggle.setValue(enabled).onChange((value) => {
+                  void setLocalCacheEnabled(value).catch((error: unknown) => {
+                    console.warn('DnD Wiki: Failed to save local-cache setting', error);
                   });
                 });
+              });
+            })
+            .catch((error: unknown) => {
+              console.warn('DnD Wiki: Failed to load local-cache setting', error);
+            });
+        },
+      },
+      {
+        name: 'Clear cached content',
+        desc: 'Remove all downloaded content from the local cache.',
+        render: (setting) => {
+          setting.addButton((button) => {
+            button.setButtonText('Clear all').onClick(() => {
+              void clearLocalCache().catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to clear the local cache', error);
+              });
             });
           });
         },
-      })),
+      },
+      {
+        name: 'Download all content',
+        desc: 'Download all supported content so it is available offline. This may take some time.',
+        render: (setting) => {
+          setting.addButton((button) => {
+            button.setButtonText('Download all').onClick(() => {
+              void downloadAllContent().catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to download all content', error);
+              });
+            });
+          });
+        },
+      },
     ];
 
-    return [{ type: 'group', heading: 'Homebrew templates', items: homebrewItems }];
+    return [
+      { type: 'group', heading: 'Cache', items: cacheItems },
+      { type: 'group', heading: 'Homebrew templates', items: homebrewItems },
+    ];
   }
 
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
 
-    const homebrewContainer = containerEl.createDiv('dnd-wiki-homebrew-settings');
-    void this.displayHomebrewSettings(homebrewContainer).catch((error: unknown) => {
+    void this.displaySettings(containerEl).catch((error: unknown) => {
       console.warn('DnD Wiki: Failed to load homebrew settings', error);
     });
 
     // Source URL settings are kept for later, but are currently hidden from the UI.
+  }
+
+  private async displaySettings(containerEl: HTMLElement): Promise<void> {
+    const cacheContainer = containerEl.createDiv('dnd-wiki-cache-settings');
+    await this.displayCacheSettings(cacheContainer);
+
+    const homebrewContainer = containerEl.createDiv('dnd-wiki-homebrew-settings');
+    await this.displayHomebrewSettings(homebrewContainer);
+  }
+
+  private async displayCacheSettings(containerEl: HTMLElement): Promise<void> {
+    containerEl.empty();
+    const enabled = await getLocalCacheEnabled();
+
+    new Setting(containerEl)
+      .setName('Cache')
+      .setHeading();
+
+    new Setting(containerEl)
+      .setName('Enable local cache')
+      .setDesc('Save downloaded content locally so it can be used offline.')
+      .addToggle((toggle) => {
+        toggle.setValue(enabled).onChange((value) => {
+          void setLocalCacheEnabled(value)
+            .then(() => this.displayCacheSettings(containerEl))
+            .catch((error: unknown) => {
+              console.warn('DnD Wiki: Failed to save local-cache setting', error);
+            });
+        });
+      });
+
+    if (!enabled) return;
+
+    new Setting(containerEl)
+      .setName('Clear cached content')
+      .setDesc('Remove all downloaded content from the local cache.')
+      .addButton((button) => {
+        button.setButtonText('Clear all').onClick(() => {
+          void clearLocalCache().catch((error: unknown) => {
+            console.warn('DnD Wiki: Failed to clear the local cache', error);
+          });
+        });
+      });
+
+    new Setting(containerEl)
+      .setName('Download all content')
+      .setDesc('Download all supported content so it is available offline. This may take some time.')
+      .addButton((button) => {
+        button.setButtonText('Download all').onClick(() => {
+          void downloadAllContent().catch((error: unknown) => {
+            console.warn('DnD Wiki: Failed to download all content', error);
+          });
+        });
+      });
   }
 
   private displaySourceUrlSettings(containerEl: HTMLElement): void {
@@ -364,7 +481,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
     const suggestionDetails = containerEl.createEl('details', {
       cls: 'dnd-wiki-homebrew-suggestion-values',
     });
-    suggestionDetails.createEl('summary', { text: 'Homebrew suggestion values' });
+    suggestionDetails.createEl('summary', { text: 'Additional homebrew values' });
     const suggestionContainer = suggestionDetails.createDiv();
     suggestionContainer.createEl('p', {
       text: 'Add comma-separated values to include them alongside the built-in suggestions.',

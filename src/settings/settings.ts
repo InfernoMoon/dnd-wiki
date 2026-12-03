@@ -14,9 +14,11 @@ import { openHomebrewFileModal } from '../homebrew/homebrewCommand';
 import { clearCache } from '../cache/cacheActions';
 import {
   displayCacheSettings,
+  renderConfiguredBackgroundDownloadSettings,
   renderConfiguredFeatDownloadSettings,
   renderConfiguredItemDownloadSettings,
   renderConfiguredLineageDownloadSettings,
+  renderConfiguredSpellDownloadSettings,
 } from './cacheSettings';
 
 interface DeclarativeSettingDefinition {
@@ -308,6 +310,22 @@ export class DndCardsSettingTab extends PluginSettingTab {
             render: (setting) => {
               void renderConfiguredItemDownloadSettings(setting).catch((error: unknown) => {
                 console.warn('DnD Wiki: Failed to render item download options', error);
+              });
+            },
+          },
+          {
+            name: 'Spells',
+            render: (setting) => {
+              void renderConfiguredSpellDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render spell download options', error);
+              });
+            },
+          },
+          {
+            name: 'Backgrounds',
+            render: (setting) => {
+              void renderConfiguredBackgroundDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render background download options', error);
               });
             },
           },

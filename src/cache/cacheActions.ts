@@ -18,6 +18,18 @@ import {
 	type ItemDownloadProgress,
 	type ItemDownloadResult,
 } from '../dnd/items/itemCache';
+import {
+	downloadSpellsForSource,
+	getSpellDownloadProgress,
+	type SpellDownloadProgress,
+	type SpellDownloadResult,
+} from '../dnd/spells/spellCache';
+import {
+	downloadBackgroundsForSource,
+	getBackgroundDownloadProgress,
+	type BackgroundDownloadProgress,
+	type BackgroundDownloadResult,
+} from '../dnd/backgrounds/backgroundCache';
 
 /** Start downloading feats and optionally report progress to the caller. */
 export function downloadFeats(
@@ -68,6 +80,40 @@ export function getItemProgress(
 	baseUrl: string,
 ): Promise<ItemDownloadProgress> {
 	return getItemDownloadProgress(urlKey, baseUrl);
+}
+
+/** Download spells for one configured source and report progress. */
+export function downloadSpells(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: SpellDownloadProgress) => void,
+): Promise<SpellDownloadResult> {
+	return downloadSpellsForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Read persisted spell progress for one source without downloading content. */
+export function getSpellProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<SpellDownloadProgress> {
+	return getSpellDownloadProgress(urlKey, baseUrl);
+}
+
+/** Download backgrounds for one configured source and report progress. */
+export function downloadBackgrounds(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: BackgroundDownloadProgress) => void,
+): Promise<BackgroundDownloadResult> {
+	return downloadBackgroundsForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Read persisted background progress for one source without downloading content. */
+export function getBackgroundProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<BackgroundDownloadProgress> {
+	return getBackgroundDownloadProgress(urlKey, baseUrl);
 }
 
 /** Clear the local cache and report the result to the user. */

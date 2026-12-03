@@ -9,6 +9,13 @@
 import { IdCache } from '../../cache/idCache';
 import { RenderCache } from '../../cache/renderCache';
 import type { CachedRender } from '../../cache/renderCache';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
+import {
+	getPersistedSpell,
+	getPersistedSpellIds,
+	setPersistedSpell,
+	setPersistedSpellIds,
+} from './spellCache';
 import { getPrimarySlug, nameToSlugs, displayNameFromSlug } from '../../utils/text';
 import { fetchPageContent } from '../../utils/wikiPageFetcher';
 import { renderCollapsible } from '../../utils/renderer';
@@ -22,6 +29,11 @@ import {
 
 export const spellIdCache = new IdCache();
 const spellRenderCache = new RenderCache<CachedRender>();
+
+export function clearSpellMemoryCache(urlKey: string): void {
+	spellIdCache.clear(urlKey);
+	spellRenderCache.clear(urlKey);
+}
 
 /** Return known spell IDs for a specific URL key */
 export function getKnownSpellIdsForKey(urlKey: string): string[] {
@@ -40,6 +52,18 @@ export function seedSpellNamesForKey(urlKey: string, names: string[]): void {
 /** Preload spell names for a specific URL key from its `/spells` index page */
 export async function preloadAllSpellNames(urlKey: string, baseUrl: string): Promise<void> {
 	spellIdCache.addMany(urlKey, getCachedHomebrewSpellIds());
+	const localCacheEnabled = await getLocalCacheEnabled();
+	if (localCacheEnabled) {
+		try {
+			const cachedSpellIds = await getPersistedSpellIds(urlKey);
+			if (cachedSpellIds.length) {
+				spellIdCache.addMany(urlKey, cachedSpellIds);
+				return;
+			}
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to load spell IDs from the local cache', error);
+		}
+	}
   // Use generic table-based loader for the /spells index
   const config: LoaderConfig = {
     baseUrl,
@@ -51,6 +75,13 @@ export async function preloadAllSpellNames(urlKey: string, baseUrl: string): Pro
 
 	const ids = await loadFromTable(config);
 	spellIdCache.addMany(urlKey, ids);
+	if (localCacheEnabled) {
+		try {
+			await setPersistedSpellIds(urlKey, Array.from(ids));
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to save spell IDs to the local cache', error);
+		}
+	}
 }
 
 /** Render a single spell card with caching and UA-aware fallback */
@@ -99,6 +130,15 @@ export async function ensureSpellCached(
 
 	const cached = getCachedSpell(spellIds, urlKey);
   if (cached) return cached;
+	if (await getLocalCacheEnabled()) {
+		for (const spellId of spellIds) {
+			const persisted = await getPersistedSpell(urlKey, spellId);
+			if (persisted) {
+				cacheSpellRender(urlKey, spellIds, persisted);
+				return persisted;
+			}
+		}
+	}
 
   const fetched = await fetchSpellPageWithFallback(baseUrl, spellName);
   if (!fetched.ok) return null;
@@ -108,6 +148,13 @@ export async function ensureSpellCached(
     html: fetched.contentHtml,
   };
   cacheSpellRender(urlKey, spellIds, cachedSpell);
+	if (await getLocalCacheEnabled()) {
+		try {
+			await setPersistedSpell(urlKey, spellIds, cachedSpell);
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to save spell to the local cache', error);
+		}
+	}
   return cachedSpell;
 }
 

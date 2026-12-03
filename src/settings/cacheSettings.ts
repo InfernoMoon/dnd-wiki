@@ -1,12 +1,16 @@
 import { Setting, type ButtonComponent } from 'obsidian';
 import {
 	clearCache,
+	downloadBackgrounds,
 	downloadFeats,
 	downloadItems,
 	downloadLineages,
+	downloadSpells,
+	getBackgroundProgress,
 	getFeatProgress,
 	getItemProgress,
 	getLineageProgress,
+	getSpellProgress,
 } from '../cache/cacheActions';
 import {
 	getLocalCacheEnabled,
@@ -212,6 +216,26 @@ export function renderItemDownloadSetting(setting: Setting, urlKey: string, base
 	);
 }
 
+export function renderSpellDownloadSetting(setting: Setting, urlKey: string, baseUrl: string): void {
+	renderDownloadSetting(
+		setting,
+		`spells:${urlKey}`,
+		`Spells (${urlKey})`,
+		onProgress => downloadSpells(urlKey, baseUrl, onProgress),
+		() => getSpellProgress(urlKey, baseUrl),
+	);
+}
+
+export function renderBackgroundDownloadSetting(setting: Setting, urlKey: string, baseUrl: string): void {
+	renderDownloadSetting(
+		setting,
+		`backgrounds:${urlKey}`,
+		`Backgrounds (${urlKey})`,
+		onProgress => downloadBackgrounds(urlKey, baseUrl, onProgress),
+		() => getBackgroundProgress(urlKey, baseUrl),
+	);
+}
+
 async function renderConfiguredSourceDownloadSettings(
 	setting: Setting,
 	renderSource: (setting: Setting, urlKey: string, baseUrl: string) => void,
@@ -245,6 +269,16 @@ export function renderConfiguredLineageDownloadSettings(setting: Setting): Promi
 /** Replace a declarative item entry with one download option per source URL. */
 export function renderConfiguredItemDownloadSettings(setting: Setting): Promise<void> {
 	return renderConfiguredSourceDownloadSettings(setting, renderItemDownloadSetting);
+}
+
+/** Replace a declarative spell entry with one download option per source URL. */
+export function renderConfiguredSpellDownloadSettings(setting: Setting): Promise<void> {
+	return renderConfiguredSourceDownloadSettings(setting, renderSpellDownloadSetting);
+}
+
+/** Replace a declarative background entry with one download option per source URL. */
+export function renderConfiguredBackgroundDownloadSettings(setting: Setting): Promise<void> {
+	return renderConfiguredSourceDownloadSettings(setting, renderBackgroundDownloadSetting);
 }
 
 /** Render the local-cache settings and content download controls. */
@@ -311,4 +345,6 @@ export async function displayCacheSettings(containerEl: HTMLElement): Promise<vo
 	renderGroup('Feats', renderFeatDownloadSetting);
 	renderGroup('Lineages', renderLineageDownloadSetting);
 	renderGroup('Magic Items', renderItemDownloadSetting);
+	renderGroup('Spells', renderSpellDownloadSetting);
+	renderGroup('Backgrounds', renderBackgroundDownloadSetting);
 }

@@ -15,10 +15,12 @@ import { clearCache } from '../cache/cacheActions';
 import {
   displayCacheSettings,
   renderConfiguredBackgroundDownloadSettings,
+  renderConfiguredClassDownloadSettings,
   renderConfiguredFeatDownloadSettings,
   renderConfiguredItemDownloadSettings,
   renderConfiguredLineageDownloadSettings,
   renderConfiguredSpellDownloadSettings,
+  renderConfiguredWeaponDownloadSettings,
 } from './cacheSettings';
 
 interface DeclarativeSettingDefinition {
@@ -256,7 +258,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
     const cacheItems: DeclarativeSettingDefinition[] = [
       {
         name: 'Enable local cache',
-        desc: 'Save downloaded content locally so it can be used offline.',
+        desc: 'Save downloaded content locally so it can be used offline. You might need to restart Obsidian for changes to take full effect.',
         render: (setting) => {
           void getLocalCacheEnabled()
             .then((enabled) => {
@@ -278,9 +280,7 @@ export class DndCardsSettingTab extends PluginSettingTab {
         desc: 'Remove all downloaded content from the local cache.',
         render: (setting) => {
           setting.addButton((button) => {
-            button.setButtonText('Clear all').onClick(() => {
-              clearCache();
-            });
+            button.setButtonText('Clear all').onClick(() => clearCache());
           });
         },
       },
@@ -326,6 +326,22 @@ export class DndCardsSettingTab extends PluginSettingTab {
             render: (setting) => {
               void renderConfiguredBackgroundDownloadSettings(setting).catch((error: unknown) => {
                 console.warn('DnD Wiki: Failed to render background download options', error);
+              });
+            },
+          },
+          {
+            name: 'Weapons',
+            render: (setting) => {
+              void renderConfiguredWeaponDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render weapon download options', error);
+              });
+            },
+          },
+          {
+            name: 'Classes',
+            render: (setting) => {
+              void renderConfiguredClassDownloadSettings(setting).catch((error: unknown) => {
+                console.warn('DnD Wiki: Failed to render class download options', error);
               });
             },
           },

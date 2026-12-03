@@ -14,6 +14,7 @@ import {
 	spellIdCache,
 	preloadAllSpellNames,
 } from './spellUtils';
+import { displayNameFromSlug, getPrimarySlug } from '../../utils/text';
 
 export async function getPersistedSpell(urlKey: string, spellId: string): Promise<CachedRender | null> {
 	return getPersistedRender('spell', urlKey, spellId);
@@ -33,6 +34,43 @@ export async function getPersistedSpellIds(urlKey: string): Promise<string[]> {
 
 export async function setPersistedSpellIds(urlKey: string, spellIds: string[]): Promise<void> {
 	return setPersistedIds('spell', urlKey, spellIds);
+}
+
+export interface CachedSpellListEntry {
+	name: string;
+	level: number | null;
+	school: string;
+	classes: string[];
+}
+
+/** Read spell-list metadata from persisted spell renders for offline filtering. */
+export async function getCachedSpellListEntries(urlKey: string): Promise<CachedSpellListEntry[]> {
+	const spellIds = await getPersistedSpellIds(urlKey);
+	const entries: CachedSpellListEntry[] = [];
+	for (const spellId of spellIds) {
+		const cached = await getPersistedSpell(urlKey, spellId);
+		if (!cached) continue;
+		entries.push({
+			name: cached.title || displayNameFromSlug(spellId),
+			...parseSpellListMetadata(cached.html),
+		});
+	}
+	return entries;
+}
+
+function parseSpellListMetadata(html: string): Omit<CachedSpellListEntry, 'name'> {
+	const match = /<em>\s*(?:(?:Level\s+(\d+))|(?:[^<]*?Cantrip))\s+([^<(]+)\s*\(([^)]*)\)\s*<\/em>/i.exec(html);
+	if (!match) return { level: null, school: '', classes: [] };
+
+	const level = match[1] ? Number.parseInt(match[1], 10) : 0;
+	return {
+		level: Number.isNaN(level) ? null : level,
+		school: match[2].trim(),
+		classes: match[3]
+			.split(',')
+			.map(value => getPrimarySlug(value.trim()))
+			.filter(Boolean),
+	};
 }
 
 export interface SpellDownloadResult {

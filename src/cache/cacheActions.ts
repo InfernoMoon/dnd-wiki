@@ -30,6 +30,18 @@ import {
 	type BackgroundDownloadProgress,
 	type BackgroundDownloadResult,
 } from '../dnd/backgrounds/backgroundCache';
+import {
+	downloadWeaponsForSource,
+	getWeaponDownloadProgress,
+	type WeaponDownloadProgress,
+	type WeaponDownloadResult,
+} from '../dnd/weapons/weaponCache';
+import {
+	downloadClassesForSource,
+	getClassDownloadProgress,
+	type ClassDownloadProgress,
+	type ClassDownloadResult,
+} from '../dnd/classes/classCache';
 
 /** Start downloading feats and optionally report progress to the caller. */
 export function downloadFeats(
@@ -114,6 +126,37 @@ export function getBackgroundProgress(
 	baseUrl: string,
 ): Promise<BackgroundDownloadProgress> {
 	return getBackgroundDownloadProgress(urlKey, baseUrl);
+}
+
+/** Download weapons for one configured source and report progress. */
+export function downloadWeapons(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: WeaponDownloadProgress) => void,
+): Promise<WeaponDownloadResult> {
+	return downloadWeaponsForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Read persisted weapon progress for one source without downloading content. */
+export function getWeaponProgress(
+	urlKey: string,
+	baseUrl: string,
+): Promise<WeaponDownloadProgress> {
+	return getWeaponDownloadProgress(urlKey, baseUrl);
+}
+
+/** Download classes for one configured source and report progress. */
+export function downloadClasses(
+	urlKey: string,
+	baseUrl: string,
+	onProgress?: (progress: ClassDownloadProgress) => void,
+): Promise<ClassDownloadResult> {
+	return downloadClassesForSource(urlKey, baseUrl, onProgress);
+}
+
+/** Read persisted class progress for one source without downloading content. */
+export function getClassProgress(urlKey: string): Promise<ClassDownloadProgress> {
+	return getClassDownloadProgress(urlKey);
 }
 
 /** Clear the local cache and report the result to the user. */

@@ -2,15 +2,19 @@ import { Setting, type ButtonComponent } from 'obsidian';
 import {
 	clearCache,
 	downloadBackgrounds,
+	downloadClasses,
 	downloadFeats,
 	downloadItems,
 	downloadLineages,
 	downloadSpells,
+	downloadWeapons,
 	getBackgroundProgress,
+	getClassProgress,
 	getFeatProgress,
 	getItemProgress,
 	getLineageProgress,
 	getSpellProgress,
+	getWeaponProgress,
 } from '../cache/cacheActions';
 import {
 	getLocalCacheEnabled,
@@ -236,6 +240,26 @@ export function renderBackgroundDownloadSetting(setting: Setting, urlKey: string
 	);
 }
 
+export function renderWeaponDownloadSetting(setting: Setting, urlKey: string, baseUrl: string): void {
+	renderDownloadSetting(
+		setting,
+		`weapons:${urlKey}`,
+		`Weapons (${urlKey})`,
+		onProgress => downloadWeapons(urlKey, baseUrl, onProgress),
+		() => getWeaponProgress(urlKey, baseUrl),
+	);
+}
+
+export function renderClassDownloadSetting(setting: Setting, urlKey: string, baseUrl: string): void {
+	renderDownloadSetting(
+		setting,
+		`classes:${urlKey}`,
+		`Classes (${urlKey})`,
+		onProgress => downloadClasses(urlKey, baseUrl, onProgress),
+		() => getClassProgress(urlKey),
+	);
+}
+
 async function renderConfiguredSourceDownloadSettings(
 	setting: Setting,
 	renderSource: (setting: Setting, urlKey: string, baseUrl: string) => void,
@@ -281,6 +305,16 @@ export function renderConfiguredBackgroundDownloadSettings(setting: Setting): Pr
 	return renderConfiguredSourceDownloadSettings(setting, renderBackgroundDownloadSetting);
 }
 
+/** Replace a declarative weapon entry with one download option per source URL. */
+export function renderConfiguredWeaponDownloadSettings(setting: Setting): Promise<void> {
+	return renderConfiguredSourceDownloadSettings(setting, renderWeaponDownloadSetting);
+}
+
+/** Replace a declarative class entry with one download option per source URL. */
+export function renderConfiguredClassDownloadSettings(setting: Setting): Promise<void> {
+	return renderConfiguredSourceDownloadSettings(setting, renderClassDownloadSetting);
+}
+
 /** Render the local-cache settings and content download controls. */
 export async function displayCacheSettings(containerEl: HTMLElement): Promise<void> {
 	containerEl.empty();
@@ -292,7 +326,7 @@ export async function displayCacheSettings(containerEl: HTMLElement): Promise<vo
 
 	new Setting(containerEl)
 		.setName('Enable local cache')
-		.setDesc('Save downloaded content locally so it can be used offline.')
+		.setDesc('Save downloaded content locally so it can be used offline. You might need to restart Obsidian for changes to take full effect.')
 		.addToggle((toggle) => {
 			toggle.setValue(enabled).onChange((value) => {
 				void setLocalCacheEnabled(value)
@@ -347,4 +381,6 @@ export async function displayCacheSettings(containerEl: HTMLElement): Promise<vo
 	renderGroup('Magic Items', renderItemDownloadSetting);
 	renderGroup('Spells', renderSpellDownloadSetting);
 	renderGroup('Backgrounds', renderBackgroundDownloadSetting);
+	renderGroup('Weapons', renderWeaponDownloadSetting);
+	renderGroup('Classes', renderClassDownloadSetting);
 }

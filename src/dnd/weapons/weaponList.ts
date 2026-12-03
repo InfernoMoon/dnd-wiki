@@ -102,7 +102,7 @@ export async function renderWeaponList(
 		}
 	}
 	if (directives.propertyTableMode !== 'hide') {
-		const propertyTable = await getWeaponPropertyTable(baseUrl);
+		const propertyTable = await getWeaponPropertyTable(baseUrl, urlKey);
 		if (propertyTable) {
 			const visiblePropertyTable = directives.propertyTableMode === 'show'
 				? filterWeaponPropertyTable(propertyTable, filteredEntries)
@@ -111,7 +111,7 @@ export async function renderWeaponList(
 		}
 	}
 	if (directives.masteryTableMode !== 'hide') {
-		const masteryTable = await getWeaponMasteryTable(baseUrl);
+		const masteryTable = await getWeaponMasteryTable(baseUrl, urlKey);
 		if (masteryTable) {
 			const visibleMasteryTable = directives.masteryTableMode === 'show'
 				? filterWeaponMasteryTable(masteryTable, filteredEntries)

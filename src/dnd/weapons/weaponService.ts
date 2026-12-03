@@ -18,6 +18,11 @@ import {
 } from '../../homebrew/homebrewService';
 import type { HomebrewWeaponData } from '../../homebrew/homebrewService';
 import { is2024Source } from '../../utils/wikiPageFetcher';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
+import {
+	getPersistedWeaponData,
+	updatePersistedWeaponData,
+} from './weaponCache';
 
 export const weaponIdCache = new IdCache();
 const weaponPropertyCache = new IdCache();
@@ -25,6 +30,17 @@ const weaponMasteryCache = new IdCache();
 const weaponIndexCache = new Map<string, WeaponIndex>();
 const weaponPropertyTableCache = new Map<string, WikiCellTableData | null>();
 const weaponMasteryTableCache = new Map<string, WikiCellTableData | null>();
+
+export function clearWeaponMemoryCache(urlKey: string): void {
+	weaponIdCache.clear(urlKey);
+	weaponPropertyCache.clear(urlKey);
+	weaponMasteryCache.clear(urlKey);
+	for (const key of weaponIndexCache.keys()) {
+		if (key.startsWith(`${urlKey}|`)) weaponIndexCache.delete(key);
+	}
+	weaponPropertyTableCache.clear();
+	weaponMasteryTableCache.clear();
+}
 
 /** Return the preloaded weapon IDs for a source URL. */
 export function getKnownWeaponIdsForKey(urlKey: string): string[] {
@@ -43,15 +59,13 @@ export function getKnownWeaponMasteriesForKey(urlKey: string): string[] {
 
 /** Load weapon names and properties for the weapon suggesters. */
 export async function preloadWeaponData(urlKey: string, baseUrl: string): Promise<void> {
-	const [index, propertyTable] = await Promise.all([
-		getWeaponIndex(urlKey, baseUrl, 'all'),
-		getWeaponPropertyTable(baseUrl),
-	]);
+	const index = await getWeaponIndex(urlKey, baseUrl, 'all');
+	const propertyTable = await getWeaponPropertyTable(baseUrl, urlKey);
 	weaponIdCache.addMany(urlKey, index.items.map(item => getPrimarySlug(item.name)).filter(Boolean));
 	if (propertyTable) {
 		weaponPropertyCache.addMany(urlKey, getWikiTableColumnValues(propertyTable, 0));
 	}
-	const masteryTable = await getWeaponMasteryTable(baseUrl);
+	const masteryTable = await getWeaponMasteryTable(baseUrl, urlKey);
 	if (masteryTable) {
 		weaponMasteryCache.addMany(urlKey, getWikiTableColumnValues(masteryTable, 0));
 	}
@@ -62,15 +76,39 @@ export async function getWeaponIndex(
 	urlKey: string,
 	baseUrl: string,
 	typeDirective: WeaponTypeDirective,
+	forceRefresh = false,
 	): Promise<WeaponIndex> {
 	const weaponTypes = getWeaponTypesToFetch(typeDirective);
 	const cacheKey = `${urlKey}|types:${weaponTypes.join(',')}`;
-	const index = weaponIndexCache.get(cacheKey) ?? await fetchWeaponIndex(baseUrl, weaponTypes);
-	weaponIndexCache.set(cacheKey, index);
+	let index = forceRefresh ? undefined : weaponIndexCache.get(cacheKey);
+	if (index && !index.items.length) index = undefined;
+	if (!index && await getLocalCacheEnabled()) {
+		const persisted = await getPersistedWeaponData(urlKey);
+		if (persisted?.index.items.length) {
+			index = typeDirective === 'all'
+				? persisted.index
+				: filterIndexByWeaponType(persisted.index, typeDirective);
+		}
+	}
+	if (!index) {
+		index = await fetchWeaponIndex(baseUrl, weaponTypes);
+		if (index.items.length && await getLocalCacheEnabled() && typeDirective === 'all') {
+			await updatePersistedWeaponData(urlKey, { index });
+		}
+	}
+	if (index.items.length) weaponIndexCache.set(cacheKey, index);
 	const homebrewItems = await getHomebrewWeaponEntries(index.items, baseUrl, typeDirective);
 	return homebrewItems.length
 		? { items: [...index.items, ...homebrewItems] }
 		: index;
+}
+
+function filterIndexByWeaponType(index: WeaponIndex, typeDirective: WeaponTypeDirective): WeaponIndex {
+	if (typeDirective === 'all' || !Array.isArray(typeDirective) || !typeDirective.length) return index;
+	return {
+		items: index.items.filter(item => item.weaponType !== undefined
+			&& typeDirective.includes(normalizeWeaponType(item.weaponType))),
+	};
 }
 
 function getWeaponTypesToFetch(typeDirective: WeaponTypeDirective): string[] {
@@ -260,24 +298,48 @@ function filterWeaponReferenceTable(
 }
 
 /** Fetch and cache the property table from the weapons page. */
-export async function getWeaponPropertyTable(baseUrl: string): Promise<WikiCellTableData | null> {
+export async function getWeaponPropertyTable(
+	baseUrl: string,
+	urlKey?: string,
+	forceRefresh = false,
+): Promise<WikiCellTableData | null> {
 	if (weaponPropertyTableCache.has(baseUrl)) {
-		return weaponPropertyTableCache.get(baseUrl) ?? null;
+		if (!forceRefresh) return weaponPropertyTableCache.get(baseUrl) ?? null;
+	}
+	if (!forceRefresh && urlKey && await getLocalCacheEnabled()) {
+		const persisted = await getPersistedWeaponData(urlKey);
+		if (persisted?.propertyTable) {
+			weaponPropertyTableCache.set(baseUrl, persisted.propertyTable);
+			return persisted.propertyTable;
+		}
 	}
 
 	const table = await fetchPropertyTable(baseUrl);
 	weaponPropertyTableCache.set(baseUrl, table);
+	if (urlKey && await getLocalCacheEnabled()) await updatePersistedWeaponData(urlKey, { propertyTable: table });
 	return table;
 }
 
 /** Fetch and cache the 2024 mastery table from the weapons page. */
-export async function getWeaponMasteryTable(baseUrl: string): Promise<WikiCellTableData | null> {
+export async function getWeaponMasteryTable(
+	baseUrl: string,
+	urlKey?: string,
+	forceRefresh = false,
+): Promise<WikiCellTableData | null> {
 	if (weaponMasteryTableCache.has(baseUrl)) {
-		return weaponMasteryTableCache.get(baseUrl) ?? null;
+		if (!forceRefresh) return weaponMasteryTableCache.get(baseUrl) ?? null;
+	}
+	if (!forceRefresh && urlKey && await getLocalCacheEnabled()) {
+		const persisted = await getPersistedWeaponData(urlKey);
+		if (persisted?.masteryTable) {
+			weaponMasteryTableCache.set(baseUrl, persisted.masteryTable);
+			return persisted.masteryTable;
+		}
 	}
 
 	const table = await fetchMasteryTable(baseUrl);
 	weaponMasteryTableCache.set(baseUrl, table);
+	if (urlKey && await getLocalCacheEnabled()) await updatePersistedWeaponData(urlKey, { masteryTable: table });
 	return table;
 }
 

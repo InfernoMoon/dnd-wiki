@@ -25,6 +25,8 @@ import type {
 import { filterHomebrewNames, parseHomebrewMode } from '../../homebrew/homebrewService';
 import type { HomebrewMode } from '../../homebrew/homebrewService';
 import { getCachedHomebrewSpellData, getCachedHomebrewSpellIds } from '../../homebrew/homebrewService';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
+import { getCachedSpellListEntries } from './spellCache';
 
 interface SpellListDirectives {
 	level: SpellLevelDirective;
@@ -73,15 +75,20 @@ export async function renderSpellList(
 
 	let names = spellListCache.get(urlKey, cacheItem);
 	if (names === null) {
-		const index = await loadSpellIndexWithRetry(
-			el,
-			baseUrl,
-			directives.classDirective,
-			directives.schoolDirective,
-		);
-		if (!index) return;
-
-		const filtered = await getFilteredSpellNames(index, directives);
+		const offlineEntries = await getOfflineSpellEntries(urlKey);
+		let filtered: FilteredSpellNames;
+		if (offlineEntries) {
+			filtered = filterOfflineSpellNames(offlineEntries, directives);
+		} else {
+			const index = await loadSpellIndexWithRetry(
+				el,
+				baseUrl,
+				directives.classDirective,
+				directives.schoolDirective,
+			);
+			if (!index) return;
+			filtered = await getFilteredSpellNames(index, directives);
+		}
 		if (filtered.message) {
 			el.setText(filtered.message);
 			return;
@@ -114,6 +121,38 @@ export async function renderSpellList(
 		directives.searchMode,
 	);
 	if (!visibleCount) renderNoResultsMessage(wrapper, 'spells');
+}
+
+async function getOfflineSpellEntries(
+	urlKey: string,
+): Promise<Awaited<ReturnType<typeof getCachedSpellListEntries>> | null> {
+	if (!(await getLocalCacheEnabled())) return null;
+	const entries = await getCachedSpellListEntries(urlKey);
+	return entries.length ? entries : null;
+}
+
+function filterOfflineSpellNames(
+	entries: Awaited<ReturnType<typeof getCachedSpellListEntries>>,
+	directives: SpellListDirectives,
+): FilteredSpellNames {
+	const levels = typeof directives.level === 'number'
+		? [directives.level]
+		: Array.isArray(directives.level) ? directives.level : [];
+	const filtered = entries.filter(entry => {
+		if (levels.length && (entry.level === null || !levels.includes(entry.level))) return false;
+		if (Array.isArray(directives.classDirective)
+			&& directives.classDirective.length
+			&& !entry.classes.some(classSlug => directives.classDirective?.includes(classSlug))) return false;
+		if (Array.isArray(directives.schoolDirective)
+			&& directives.schoolDirective.length
+			&& !directives.schoolDirective.includes(getPrimarySlug(entry.school))) return false;
+		return true;
+	});
+
+	if (!filtered.length && levels.length) {
+		return { names: [], message: `No spells found for levels ${levels.join(', ')}` };
+	}
+	return { names: uniqueNames(filtered.map(entry => entry.name)) };
 }
 
 function parseSpellListDirectives(source: string): SpellListDirectives {

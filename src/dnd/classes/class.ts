@@ -4,10 +4,19 @@ import type { CachedRender } from '../../cache/renderCache';
 import { getPrimarySlug, nameToSlugs, displayNameFromSlug } from '../../utils/text';
 import { fetchPageAtUrlWithSlugFallbacks, is2024Source } from '../../utils/wikiPageFetcher';
 import { prepareNameInput, renderCollapsible } from '../../utils/renderer';
+import { getLocalCacheEnabled } from '../../settings/settingsService';
+import {
+	getPersistedClass,
+	setPersistedClass,
+} from './classCache';
 
 const classRenderCache = new RenderCache<CachedRender>();
 
-async function ensureClassCached(
+export function clearClassMemoryCache(urlKey: string): void {
+	classRenderCache.clear(urlKey);
+}
+
+export async function ensureClassCached(
 	className: string,
 	urlKey: string,
 	baseUrl: string,
@@ -17,6 +26,15 @@ async function ensureClassCached(
 	for (const classId of classIds) {
 		const existing = classRenderCache.get(urlKey, classId);
 		if (existing) return existing;
+	}
+	if (await getLocalCacheEnabled()) {
+		for (const classId of classIds) {
+			const persisted = await getPersistedClass(urlKey, classId);
+			if (persisted) {
+				for (const cachedClassId of classIds) classRenderCache.set(urlKey, cachedClassId, persisted);
+				return persisted;
+			}
+		}
 	}
 
 	const base = baseUrl.replace(/\/$/, '');
@@ -31,6 +49,13 @@ async function ensureClassCached(
 		html: fetched.contentHtml,
 	};
 	for (const classId of classIds) classRenderCache.set(urlKey, classId, cached);
+	if (await getLocalCacheEnabled()) {
+		try {
+			await setPersistedClass(urlKey, classIds, cached);
+		} catch (error: unknown) {
+			console.warn('DnD Wiki: Failed to save class to the local cache', error);
+		}
+	}
 	return cached;
 }
 

@@ -269,13 +269,17 @@ If you create or edit a homebrew file manually, run the **Update homebrew conten
 
 You can exclude homebrew files and folders by configuring ignored prefixes in the homebrew settings. The default prefix is `_`, so template files and folders beginning with `_` are ignored automatically.
 
+## Local cache
+
+Enable **Settings → DnD Wiki → Cache → Enable local cache** to keep downloaded content available offline. Use the download controls to cache content for each configured source, or run **Ctrl+P → Clear local cache** to remove it. The cache is stored in the plugin's `cache.json` file.
+
 ## Data and privacy
 
 DnD Wiki does not collect telemetry, analytics, usage statistics, vault filenames, or note contents.
 
 The plugin sends network requests only to its configured D&D wiki sources. It downloads the index and content pages needed to render cards and lists.
 
-Downloaded content is cached only in memory. It is not saved permanently and is discarded when Obsidian or the plugin restarts. The plugin permanently stores only its settings, such as configured source URLs. Homebrew files remain ordinary files in the user's vault.
+With local caching disabled, downloaded content is cached only in memory. With local caching enabled, downloaded content is saved in the plugin's local cache. The plugin also stores settings, such as configured source URLs. Homebrew files remain ordinary files in the user's vault.
 
 ## Legal notice
 

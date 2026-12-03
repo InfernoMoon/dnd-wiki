@@ -57,11 +57,13 @@ function parseSourceCaches(value: unknown): Record<string, Record<string, Cached
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
 
 	const sources: Record<string, Record<string, CachedRender>> = {};
-	for (const [sourceKey, sourceValue] of Object.entries(value)) {
+	const sourceRecords = value as Record<string, unknown>;
+	for (const [sourceKey, sourceValue] of Object.entries(sourceRecords)) {
 		if (isLegacySourceKey(sourceKey)) continue;
 		if (typeof sourceValue !== 'object' || sourceValue === null || Array.isArray(sourceValue)) continue;
 		const sourceCache: Record<string, CachedRender> = {};
-		for (const [entryId, entryValue] of Object.entries(sourceValue)) {
+		const entryRecords = sourceValue as Record<string, unknown>;
+		for (const [entryId, entryValue] of Object.entries(entryRecords)) {
 			if (isCachedRender(entryValue)) sourceCache[entryId] = entryValue;
 		}
 		if (Object.keys(sourceCache).length) sources[sourceKey] = sourceCache;
@@ -88,10 +90,12 @@ function parseDataCaches(value: unknown): Record<string, Record<string, unknown>
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
 
 	const contentTypes: Record<string, Record<string, unknown>> = {};
-	for (const [contentType, contentValue] of Object.entries(value)) {
+	const contentRecords = value as Record<string, unknown>;
+	for (const [contentType, contentValue] of Object.entries(contentRecords)) {
 		if (typeof contentValue !== 'object' || contentValue === null || Array.isArray(contentValue)) continue;
 		const sources: Record<string, unknown> = {};
-		for (const [sourceKey, sourceValue] of Object.entries(contentValue)) {
+		const sourceRecords = contentValue as Record<string, unknown>;
+		for (const [sourceKey, sourceValue] of Object.entries(sourceRecords)) {
 			if (isLegacySourceKey(sourceKey)) continue;
 			sources[sourceKey] = sourceValue;
 		}
@@ -199,7 +203,7 @@ export async function setPersistedRender(
 }
 
 /** Get persisted source data for a content type. */
-export async function getPersistedData(contentType: string, urlKey: string): Promise<unknown | null> {
+export async function getPersistedData(contentType: string, urlKey: string): Promise<unknown> {
 	await ensureCacheLoaded();
 	return loadedCache?.data[contentType]?.[urlKey] ?? null;
 }

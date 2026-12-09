@@ -3,7 +3,7 @@ import { renderSpell } from './src/dnd/spells/spell';
 import { renderSpellList } from './src/dnd/spells/spelllist';
 import { renderFeat } from './src/dnd/feats/feat';
 import { renderItem } from './src/dnd/items/item';
-import { configurePluginRef, peekBaseUrls, initializeDefaultUrls } from './src/settings/settingsService';
+import { configurePluginRef, peekBaseUrls, initializeDefaultUrls, migrateDefaultUrlsToHttps } from './src/settings/settingsService';
 import { configureLocalCache } from './src/cache/localCache';
 import { preloadAllSpellNames } from './src/dnd/spells/spellUtils';
 import { SpellNameSuggest } from './src/suggest/suggestSpell';
@@ -63,6 +63,7 @@ export default class DndWiki extends Plugin {
 			console.warn('DnD Wiki: Failed to ensure homebrew property types', error);
 		});
 		await initializeDefaultUrls();
+		await migrateDefaultUrlsToHttps();
 		applyHomebrewSuggestionValues(await getHomebrewSettings());
 		const editorSuggesters: BaseTextSuggest[] = [];
 		const urlsSnapshot = await peekBaseUrls();

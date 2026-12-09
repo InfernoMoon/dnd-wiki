@@ -63,11 +63,31 @@ export async function initializeDefaultUrls(): Promise<void> {
 	const settings = await loadPluginData();
 	if (!settings.baseurls) {
 		settings.baseurls = {
-			'5e': 'http://dnd5e.wikidot.com',
-			'2024': 'http://dnd2024.wikidot.com',
+			'5e': 'https://dnd5e.wikidot.com',
+			'2024': 'https://dnd2024.wikidot.com',
 		};
 		await savePluginData(settings);
 	}
+}
+
+/** Migrate the exact HTTP defaults from older plugin versions to HTTPS. */
+export async function migrateDefaultUrlsToHttps(): Promise<void> {
+	const settings = await loadPluginData();
+	if (!settings.baseurls) return;
+
+	const migrations: Record<string, [string, string]> = {
+		'5e': ['http://dnd5e.wikidot.com', 'https://dnd5e.wikidot.com'],
+		'2024': ['http://dnd2024.wikidot.com', 'https://dnd2024.wikidot.com'],
+	};
+	let changed = false;
+
+	for (const [urlKey, [oldUrl, newUrl]] of Object.entries(migrations)) {
+		if (settings.baseurls[urlKey] !== oldUrl) continue;
+		settings.baseurls[urlKey] = newUrl;
+		changed = true;
+	}
+
+	if (changed) await savePluginData(settings);
 }
 
 /** Save all configured source URLs. */

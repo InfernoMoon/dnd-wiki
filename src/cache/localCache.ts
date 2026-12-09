@@ -31,8 +31,12 @@ export function configureLocalCache(plugin: Plugin): void {
 }
 
 function getCachePath(): string | null {
-	const pluginDirectory = pluginRef?.manifest.dir;
-	return pluginDirectory ? normalizePath(`${pluginDirectory}/cache.json`) : null;
+	const plugin = pluginRef;
+	if (!plugin) return null;
+
+	const pluginDirectory = plugin.manifest.dir
+		?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`;
+	return normalizePath(`${pluginDirectory}/cache.json`);
 }
 
 function isCachedRender(value: unknown): value is CachedRender {
@@ -148,7 +152,8 @@ async function ensureCacheLoaded(): Promise<void> {
 		try {
 			const raw = await pluginRef.app.vault.adapter.read(cachePath);
 			loadedCache = parseCacheData(JSON.parse(raw) as unknown);
-		} catch {
+		} catch (error: unknown) {
+			console.warn(`DnD Wiki: Failed to load local cache from ${cachePath}`, error);
 			loadedCache = createEmptyCache();
 		}
 	})();
